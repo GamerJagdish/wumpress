@@ -6,6 +6,12 @@ export type FpsMode = 'auto' | '30' | '60';
 /** Which video engine to use: Mediabunny first with ffmpeg fallback, or one of them only. */
 export type EngineMode = 'auto' | 'webcodecs' | 'ffmpeg';
 
+/** The part of a video to keep, in seconds from its start. */
+export interface TrimRange {
+  start: number;
+  end: number;
+}
+
 export interface MediaMetadata {
   file: File;
   name: string;
@@ -20,6 +26,8 @@ export interface MediaMetadata {
   videoCodec?: string | null;
   audioCodec?: string | null;
   previewUrl: string;
+  /** Set when only part of a video should be kept. */
+  trim?: TrimRange;
 }
 
 export interface CompressionConfig {

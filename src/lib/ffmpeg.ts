@@ -2,7 +2,7 @@ import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL, fetchFile } from '@ffmpeg/util';
 import { BitrateCalculation, getPresetScale, getResolutionFilter } from './calculator';
 import { createEtaEstimator } from './eta';
-import { CompressionConfig, EncodingStats } from './types';
+import { CompressionConfig, EncodingStats, TrimRange } from './types';
 
 export type FFmpegCoreType = '@ffmpeg/core-mt' | '@ffmpeg/core';
 
@@ -153,7 +153,9 @@ export async function getFFmpeg(onLog?: (message: string) => void): Promise<FFmp
 
 export interface VideoCompressionOptions {
   file: File;
+  /** Length of the output, so the trimmed length when `trim` is set. */
   durationSeconds: number;
+  trim?: TrimRange;
   config: CompressionConfig;
   calculation: BitrateCalculation;
   onProgress: (percent: number, stage?: string, stats?: EncodingStats) => void;
@@ -163,6 +165,7 @@ export interface VideoCompressionOptions {
 export async function compressVideoWithFFmpeg({
   file,
   durationSeconds,
+  trim,
   config,
   calculation,
   onProgress,
@@ -190,7 +193,8 @@ export async function compressVideoWithFFmpeg({
 
   const progressHandler = ({ progress, time }: { progress: number; time: number }) => {
     let pct = Math.round(progress * 100);
-    if ((pct <= 0 || pct > 100) && durationSeconds > 0 && time > 0) {
+    // ffmpeg measures progress against the whole input, so a trimmed clip needs its own math
+    if ((trim || pct <= 0 || pct > 100) && durationSeconds > 0 && time > 0) {
       const currentSeconds = time / 1000000;
       pct = Math.min(99, Math.round((currentSeconds / durationSeconds) * 100));
     }
@@ -208,7 +212,8 @@ export async function compressVideoWithFFmpeg({
 
     onProgress(5, 'Setting up target bitrate...');
 
-    const args: string[] = ['-i', inputFileName];
+    const args: string[] = trim ? ['-ss', trim.start.toFixed(3), '-t', durationSeconds.toFixed(3)] : [];
+    args.push('-i', inputFileName);
 
     const filter = getResolutionFilter(config.scaleMode, calculation.recommendedScale);
     if (filter) {

@@ -17,11 +17,13 @@ import {
 import { calculateVideoBitrates, getUsefulKbps } from './calculator';
 import { createEtaEstimator } from './eta';
 import { CompressionCanceledError, MediabunnyUnsupportedError, TargetSizeMissedError } from './engine-errors';
-import { CompressionConfig, EncodingStats, ScaleMode } from './types';
+import { CompressionConfig, EncodingStats, ScaleMode, TrimRange } from './types';
 
 export interface MediabunnyVideoOptions {
   file: File;
+  /** Length of the output, so the trimmed length when `trim` is set. */
   durationSeconds: number;
+  trim?: TrimRange;
   config: CompressionConfig;
   signal: AbortSignal;
   onProgress: (percent: number, stage?: string, stats?: EncodingStats) => void;
@@ -34,6 +36,9 @@ const MAX_ATTEMPTS = 2;
 // Aim this far under the limit when correcting the bitrate after an overshoot.
 const RETRY_HEADROOM = 0.95;
 const MIN_VIDEO_KBPS = 64;
+// Copying can only start on a key frame. When the nearest one is further than this from the
+// chosen start (in seconds), re-encode instead.
+const TRIM_COPY_TOLERANCE = 0.05;
 const SCALE_HEIGHTS: Record<Exclude<ScaleMode, 'auto' | 'native'>, number> = {
   '480p': 480,
   '720p': 720,
@@ -123,6 +128,7 @@ export type MediabunnyResult = { blob: Blob; fileName: string };
 export async function compressVideoWithMediabunny({
   file,
   durationSeconds,
+  trim,
   config,
   signal,
   onProgress,
@@ -153,7 +159,8 @@ export async function compressVideoWithMediabunny({
 
     // The container's own duration beats the <video> element's guess (which falls back to 10s).
     const probedDuration = await input.computeDuration();
-    const duration = probedDuration > 0 ? probedDuration : durationSeconds;
+    const duration = trim ? trim.end - trim.start : probedDuration > 0 ? probedDuration : durationSeconds;
+    const keptShare = trim && probedDuration > 0 ? Math.min(1, duration / probedDuration) : 1;
     const keepAudio = config.audioMode !== 'mute' && audioTrack !== null;
     const targetBytes = config.targetSizeMB * 1024 * 1024;
 
@@ -162,16 +169,19 @@ export async function compressVideoWithMediabunny({
     const presetHeight = config.scaleMode in SCALE_HEIGHTS ? SCALE_HEIGHTS[config.scaleMode as keyof typeof SCALE_HEIGHTS] : null;
     const wantsDownscale = presetHeight !== null && presetHeight < Math.min(srcWidth, srcHeight);
 
-    // Fast path: the file already fits and is H.264 (+ AAC), and no setting asks for a
+    // Fast path: the file (or the part being kept) already fits and is H.264 (+ AAC), and no setting asks for a
     // change, so repackage it as a fast-start MP4 without re-encoding.
     if (
-      file.size <= targetBytes &&
+      file.size * keptShare <= targetBytes &&
       config.fpsMode === 'auto' &&
       !wantsDownscale &&
       videoCodec === 'avc' &&
       (!keepAudio || audioCodec === 'aac')
     ) {
-      log(`Already under ${config.targetSizeMB} MB as H.264${keepAudio ? ' + AAC' : ''}, repackaging without re-encoding`);
+      log(
+        `${trim ? 'The selected part is already' : 'Already'} under ${config.targetSizeMB} MB as ` +
+          `H.264${keepAudio ? ' + AAC' : ''}, ${trim ? 'trying to copy it' : 'repackaging'} without re-encoding`
+      );
       const output = newMp4Output();
       const conversion = await Conversion.init({
         input,
@@ -179,7 +189,8 @@ export async function compressVideoWithMediabunny({
         tracks: 'primary',
         video: { codec: 'avc' },
         audio: keepAudio ? { codec: 'aac' } : { discard: true },
-        copy: { mode: 'forced' },
+        trim,
+        copy: { mode: 'forced', boundaryTolerance: trim ? TRIM_COPY_TOLERANCE : undefined },
         showWarnings: false,
       });
       try {
@@ -195,7 +206,7 @@ export async function compressVideoWithMediabunny({
         log('Repackaged file came out over the target, re-encoding instead');
       } catch (err) {
         if (err instanceof CompressionCanceledError) throw err;
-        log(`Repackaging failed (${err instanceof Error ? err.message : String(err)}), re-encoding instead`);
+        log(`${trim ? "Couldn't copy the selected part" : 'Repackaging failed'} (${err instanceof Error ? err.message : String(err)}), re-encoding instead`);
       }
     }
 
@@ -211,7 +222,7 @@ export async function compressVideoWithMediabunny({
 
     log(
       `WebCodecs engine: ${formatName} (${videoCodec ?? '?'}${audioCodec ? ' + ' + audioCodec : ''}), ` +
-        `${srcWidth}x${srcHeight} -> ${width}x${height}, ${duration.toFixed(2)}s, ` +
+        `${srcWidth}x${srcHeight} -> ${width}x${height}, ${duration.toFixed(2)}s${trim ? ` from ${trim.start.toFixed(2)}s` : ''}, ` +
         `video ${calculation.videoBitrateKbps}k, audio ${keepAudio ? calculation.audioBitrateKbps + 'k' : 'off'}`
     );
 
@@ -268,6 +279,7 @@ export async function compressVideoWithMediabunny({
         tracks: 'primary',
         video,
         audio,
+        trim,
         showWarnings: false,
       });
       assertUsable(conversion);

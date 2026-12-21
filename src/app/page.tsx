@@ -455,8 +455,11 @@ export default function HomePage() {
         }));
       }, 1000);
 
+      const { trim } = targetMeta;
+      const outputSeconds = trim ? trim.end - trim.start : targetMeta.durationSeconds;
+
       const calculation = calculateVideoBitrates(
-        targetMeta.durationSeconds || 10,
+        outputSeconds || 10,
         targetConfig.targetSizeMB,
         targetConfig.audioMode,
         targetConfig.safetyFactor,
@@ -470,7 +473,8 @@ export default function HomePage() {
         if (targetMeta.type === 'video') {
           const res = await compressVideo({
             file: targetMeta.file,
-            durationSeconds: targetMeta.durationSeconds || 10,
+            durationSeconds: outputSeconds || 10,
+            trim,
             config: targetConfig,
             calculation,
             onProgress: (pct, stage, stats) => {
@@ -554,7 +558,7 @@ export default function HomePage() {
           outputSizeBytes: outputBlob.size,
           savingsPercentage,
           mediaType: compResult.mediaType,
-          durationSeconds: targetMeta.durationSeconds,
+          durationSeconds: outputSeconds,
           timeElapsed: elapsedSeconds,
           blob: outputBlob,
           logs: jobLogs,

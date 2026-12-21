@@ -16,7 +16,7 @@ ctx.onmessage = async ({ data: msg }) => {
     return;
   }
 
-  const { id, file, durationSeconds, config } = msg;
+  const { id, file, durationSeconds, trim, config } = msg;
   const controller = new AbortController();
   jobs.set(id, controller);
 
@@ -24,6 +24,7 @@ ctx.onmessage = async ({ data: msg }) => {
     const result = await compressVideoWithMediabunny({
       file,
       durationSeconds,
+      trim,
       config,
       signal: controller.signal,
       onProgress: (percent, stage, stats) => ctx.postMessage({ type: 'progress', id, percent, stage, stats }),

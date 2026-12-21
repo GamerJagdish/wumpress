@@ -1,7 +1,7 @@
-import type { CompressionConfig, EncodingStats } from './types';
+import type { CompressionConfig, EncodingStats, TrimRange } from './types';
 
 export type WorkerRequest =
-  | { type: 'start'; id: number; file: File; durationSeconds: number; config: CompressionConfig }
+  | { type: 'start'; id: number; file: File; durationSeconds: number; trim?: TrimRange; config: CompressionConfig }
   | { type: 'cancel'; id: number };
 
 export type WorkerResponse =

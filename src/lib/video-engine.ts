@@ -103,8 +103,8 @@ function runInWorker(w: Worker, options: VideoCompressionOptions, signal: AbortS
     w.addEventListener('message', onMessage);
     w.addEventListener('error', onError);
     signal.addEventListener('abort', onAbort, { once: true });
-    const { file, durationSeconds, config } = options;
-    w.postMessage({ type: 'start', id, file, durationSeconds, config } satisfies WorkerRequest);
+    const { file, durationSeconds, trim, config } = options;
+    w.postMessage({ type: 'start', id, file, durationSeconds, trim, config } satisfies WorkerRequest);
   });
 }
 
