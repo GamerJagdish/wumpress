@@ -3,8 +3,6 @@
 import { useState, useEffect, useRef, useSyncExternalStore, useCallback } from 'react';
 import { motion, AnimatePresence, Reorder, useDragControls } from 'motion/react';
 import {
-  Film,
-  Image as ImageIcon,
   RotateCcw,
   X,
   Layers,
@@ -25,6 +23,7 @@ import ActiveJobCard from '@/components/ActiveJobCard';
 import HistoryList from '@/components/HistoryList';
 import ClickSpark from '@/components/ClickSpark';
 import ActionButton from '@/components/ActionButton';
+import MediaThumb from '@/components/MediaThumb';
 import VideoTrimmer from '@/components/VideoTrimmer';
 import DropOverlay from '@/components/DropOverlay';
 import NoticeCard, { type Notice } from '@/components/NoticeCard';
@@ -135,13 +134,12 @@ function QueueItemRow({
             </span>
           </div>
 
-          <div className="w-7 h-7 rounded-lg bg-[#313338] border border-[#3f4147] flex items-center justify-center shrink-0 text-[#5865f2]">
-            {item.metadata.type === 'video' ? (
-              <Film className="w-3.5 h-3.5" />
-            ) : (
-              <ImageIcon className="w-3.5 h-3.5" />
-            )}
-          </div>
+          <MediaThumb
+            file={item.metadata.file}
+            type={item.metadata.type}
+            className="w-8 h-8 rounded-lg"
+            iconClassName="w-3.5 h-3.5"
+          />
           <div className="overflow-hidden min-w-0">
             <span className="text-white font-bold truncate block font-['Outfit']">
               {item.metadata.name}
@@ -880,13 +878,12 @@ export default function HomePage() {
                   <div className="bg-[#2b2d31] border border-[#383a40] rounded-2xl p-4 space-y-4">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 overflow-hidden min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-[#313338] border border-[#3f4147] flex items-center justify-center shrink-0">
-                          {selectedFiles[0].type === 'video' ? (
-                            <Film className="w-5 h-5 text-[#5865f2]" />
-                          ) : (
-                            <ImageIcon className="w-5 h-5 text-[#5865f2]" />
-                          )}
-                        </div>
+                        <MediaThumb
+                          file={selectedFiles[0].file}
+                          type={selectedFiles[0].type}
+                          className="w-12 h-12 rounded-xl"
+                          iconClassName="w-5 h-5"
+                        />
                         <div className="overflow-hidden">
                           <h3 className="text-sm font-bold text-white truncate max-w-[200px] sm:max-w-md font-['Outfit']">
                             {selectedFiles[0].name}
@@ -976,13 +973,12 @@ export default function HomePage() {
                         >
                           <div className="flex items-center justify-between gap-2.5">
                             <div className="flex items-center gap-2.5 overflow-hidden min-w-0">
-                              <div className="w-6 h-6 rounded-lg bg-[#313338] flex items-center justify-center shrink-0 text-[#5865f2]">
-                                {file.type === 'video' ? (
-                                  <Film className="w-3.5 h-3.5" />
-                                ) : (
-                                  <ImageIcon className="w-3.5 h-3.5" />
-                                )}
-                              </div>
+                              <MediaThumb
+                                file={file.file}
+                                type={file.type}
+                                className="w-8 h-8 rounded-lg"
+                                iconClassName="w-3.5 h-3.5"
+                              />
                               <div className="overflow-hidden min-w-0">
                                 <span className="text-white font-bold truncate block">
                                   {file.name}

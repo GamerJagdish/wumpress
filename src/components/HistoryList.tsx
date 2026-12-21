@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trash2, Film, Image as ImageIcon, Clock, Eye, Download, X } from 'lucide-react';
+import { Trash2, Clock, Eye, Download, X } from 'lucide-react';
 import { HistoryItem } from '../lib/types';
 import { formatBytes, formatDuration } from '../lib/calculator';
 import { downloadBlob } from '../lib/download';
+import MediaThumb from './MediaThumb';
 import SizeChange from './SizeChange';
 import ActionButton from './ActionButton';
 
@@ -134,13 +135,12 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
               className="bg-[#2b2d31] border border-[#383a40] hover:border-[#474a52] rounded-xl p-3 sm:p-3.5 flex items-center justify-between gap-3 transition-colors group cursor-pointer"
             >
               <div className="flex items-center gap-3 overflow-hidden min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#313338] border border-[#3f4147] flex items-center justify-center shrink-0 text-[#5865f2]">
-                  {item.mediaType === 'video' ? (
-                    <Film className="w-4.5 h-4.5" />
-                  ) : (
-                    <ImageIcon className="w-4.5 h-4.5" />
-                  )}
-                </div>
+                <MediaThumb
+                  file={item.blob}
+                  type={item.mediaType}
+                  className="w-10 h-10 rounded-xl"
+                  iconClassName="w-4.5 h-4.5"
+                />
 
                 <div className="overflow-hidden min-w-0">
                   <h4 className="text-xs sm:text-sm font-bold text-white truncate max-w-[160px] sm:max-w-xs font-['Outfit']">

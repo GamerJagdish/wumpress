@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { Download, Film, Image as ImageIcon, Loader2, RefreshCw } from 'lucide-react';
+import { Download, Loader2, RefreshCw } from 'lucide-react';
 import { HistoryItem } from '../lib/types';
 import { downloadBlob, zipFiles } from '../lib/download';
+import MediaThumb from './MediaThumb';
 import SizeChange from './SizeChange';
 import SuccessBadge from './SuccessBadge';
 import ActionButton from './ActionButton';
@@ -68,9 +69,12 @@ export default function BatchResultCard({ items, onOpen, onReset }: BatchResultC
               title="Open result"
               className="flex-1 min-w-0 p-3 flex items-center gap-3 text-left cursor-pointer"
             >
-              <span className="w-9 h-9 rounded-xl bg-[#313338] border border-[#3f4147] flex items-center justify-center shrink-0 text-[#5865f2]">
-                {item.mediaType === 'video' ? <Film className="w-4.5 h-4.5" /> : <ImageIcon className="w-4.5 h-4.5" />}
-              </span>
+              <MediaThumb
+                file={item.blob}
+                type={item.mediaType}
+                className="w-10 h-10 rounded-xl"
+                iconClassName="w-4.5 h-4.5"
+              />
               <span className="min-w-0">
                 <span className="block text-xs sm:text-sm font-bold text-white truncate font-['Outfit']">
                   {item.fileName}
