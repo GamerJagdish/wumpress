@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Loader2, Clock, XCircle, ArrowLeft } from 'lucide-react';
 import LogViewer, { LogsToggle } from './LogViewer';
+import ActionButton from './ActionButton';
 import { CompressionProgress } from '../lib/types';
 import { formatDuration } from '../lib/calculator';
 
@@ -87,36 +88,24 @@ export default function ProgressCard({
         </div>
       )}
 
-      {/* Terminal log toggle and action buttons */}
-      <div>
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <LogsToggle count={logs.length} open={showLogs} onToggle={() => setShowLogs((v) => !v)} />
-
-          <div className="flex items-center gap-2">
-            {onCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="px-2.5 py-1 rounded-lg bg-[#313338] hover:bg-[#392125] text-xs text-[#949ba4] hover:text-[#f23f43] border border-[#3f4147] hover:border-[#5c2d33] transition-colors cursor-pointer flex items-center gap-1"
-              >
-                <XCircle className="w-3.5 h-3.5" />
-                <span>Cancel</span>
-              </button>
-            )}
-
-            {onMinimize && (
-              <button
-                type="button"
-                onClick={onMinimize}
-                className="px-3 py-1 rounded-lg bg-[#313338] hover:bg-[#383a40] text-xs font-bold text-[#dbdee1] hover:text-white border border-[#3f4147] transition-colors cursor-pointer flex items-center gap-1 font-['Outfit']"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Upload More</span>
-              </button>
-            )}
-          </div>
+      {/* Actions */}
+      {(onMinimize || onCancel) && (
+        <div className="flex flex-col sm:flex-row items-center gap-2.5">
+          {onMinimize && (
+            <ActionButton icon={ArrowLeft} onClick={onMinimize} className="w-full sm:flex-1">
+              Upload More
+            </ActionButton>
+          )}
+          {onCancel && (
+            <ActionButton variant="danger" icon={XCircle} onClick={onCancel} className="w-full sm:w-auto">
+              Cancel
+            </ActionButton>
+          )}
         </div>
+      )}
 
+      <div className="mt-4">
+        <LogsToggle count={logs.length} open={showLogs} onToggle={() => setShowLogs((v) => !v)} />
         {showLogs && <LogViewer logs={logs} />}
       </div>
     </div>

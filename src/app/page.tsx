@@ -23,6 +23,7 @@ import ResultCard from '@/components/ResultCard';
 import ActiveJobCard from '@/components/ActiveJobCard';
 import HistoryList from '@/components/HistoryList';
 import ClickSpark from '@/components/ClickSpark';
+import ActionButton from '@/components/ActionButton';
 
 import { inspectFile } from '@/lib/media-inspector';
 import { calculateVideoBitrates, formatBytes, formatDuration } from '@/lib/calculator';
@@ -181,15 +182,10 @@ function QueueItemRow({
             mediaType={item.metadata.type}
           />
 
-          <div className="flex justify-end pt-1">
-            <button
-              type="button"
-              onClick={onCloseEdit}
-              className="px-3 py-1.5 rounded-xl bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 font-['Outfit']"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>Done Editing</span>
-            </button>
+          <div className="pt-1">
+            <ActionButton icon={Check} onClick={onCloseEdit} className="w-full">
+              Done Editing
+            </ActionButton>
           </div>
         </motion.div>
       )}

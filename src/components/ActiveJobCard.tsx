@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { Loader2, Clock, XCircle, Eye } from 'lucide-react';
 import { CompressionProgress } from '../lib/types';
 import { formatDuration } from '../lib/calculator';
+import ActionButton from './ActionButton';
 
 interface ActiveJobCardProps {
   fileName: string;
@@ -69,30 +70,17 @@ export default function ActiveJobCard({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <p className="text-xs text-[#949ba4] truncate max-w-[200px] sm:max-w-sm">
-          {progress.currentStage || 'Processing media...'}
-        </p>
+      <p className="text-xs text-[#949ba4] truncate mb-3">
+        {progress.currentStage || 'Processing media...'}
+      </p>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="px-2.5 py-1 rounded-lg bg-[#313338] hover:bg-[#392125] hover:text-[#f23f43] border border-[#3f4147] hover:border-[#5c2d33] text-xs text-[#949ba4] transition-colors cursor-pointer flex items-center gap-1"
-          >
-            <XCircle className="w-3.5 h-3.5" />
-            <span>Cancel</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onExpand}
-            className="px-3 py-1 rounded-lg bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 font-['Outfit']"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>View</span>
-          </button>
-        </div>
+      <div className="flex flex-col sm:flex-row items-center gap-2.5">
+        <ActionButton icon={Eye} onClick={onExpand} className="w-full sm:flex-1">
+          View
+        </ActionButton>
+        <ActionButton variant="danger" icon={XCircle} onClick={onCancel} className="w-full sm:w-auto">
+          Cancel
+        </ActionButton>
       </div>
     </motion.div>
   );

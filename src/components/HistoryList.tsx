@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Trash2, Film, Image as ImageIcon, Clock, Eye, Download, X } from 'lucide-react';
 import { HistoryItem } from '../lib/types';
 import { formatBytes, formatDuration } from '../lib/calculator';
+import ActionButton from './ActionButton';
 
 interface HistoryListProps {
   items: HistoryItem[];
@@ -225,25 +226,15 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
               transition={{ duration: 0.15 }}
               className="w-full max-w-lg bg-[#2b2d31] border border-[#383a40] rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl select-text"
             >
-              <div className="flex items-center justify-between gap-3">
-                <div className="overflow-hidden">
-                  <h3 className="text-base sm:text-lg font-bold text-white truncate font-['Outfit']">
-                    {preview.item.fileName}
-                  </h3>
-                  <div className="flex items-center gap-2 text-xs text-[#949ba4]">
-                    <span className="line-through">{formatBytes(preview.item.originalSizeBytes)}</span>
-                    <span className="text-[#5865f2] font-bold">{formatBytes(preview.item.outputSizeBytes)}</span>
-                    <span className="text-[#23a55a] font-medium">(-{preview.item.savingsPercentage}%)</span>
-                  </div>
+              <div className="overflow-hidden">
+                <h3 className="text-base sm:text-lg font-bold text-white truncate font-['Outfit']">
+                  {preview.item.fileName}
+                </h3>
+                <div className="flex items-center gap-2 text-xs text-[#949ba4]">
+                  <span className="line-through">{formatBytes(preview.item.originalSizeBytes)}</span>
+                  <span className="text-[#5865f2] font-bold">{formatBytes(preview.item.outputSizeBytes)}</span>
+                  <span className="text-[#23a55a] font-medium">(-{preview.item.savingsPercentage}%)</span>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleClosePreview}
-                  className="w-8 h-8 rounded-lg bg-[#313338] hover:bg-[#383a40] text-[#949ba4] hover:text-white flex items-center justify-center transition-colors cursor-pointer border border-[#3f4147] shrink-0"
-                >
-                  <X className="w-4.5 h-4.5" />
-                </button>
               </div>
 
               {/* Media viewer */}
@@ -267,23 +258,13 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
               </div>
 
               {/* Actions */}
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={handleClosePreview}
-                  className="px-4 py-2 rounded-xl bg-[#313338] hover:bg-[#383a40] text-[#dbdee1] text-xs font-bold transition-colors cursor-pointer font-['Outfit']"
-                >
+              <div className="flex flex-col sm:flex-row items-center gap-2.5 pt-1">
+                <ActionButton icon={Download} onClick={() => handleDownload(preview.item)} className="w-full sm:flex-1">
+                  Download
+                </ActionButton>
+                <ActionButton variant="secondary" icon={X} onClick={handleClosePreview} className="w-full sm:w-auto">
                   Close
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleDownload(preview.item)}
-                  className="px-4 py-2 rounded-xl bg-[#5865f2] hover:bg-[#4752c4] text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 font-['Outfit']"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Download</span>
-                </button>
+                </ActionButton>
               </div>
             </motion.div>
           </div>
