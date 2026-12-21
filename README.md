@@ -6,7 +6,7 @@ All processing runs 100% locally in your browser using WebAssembly and HTML5 Can
 
 ## Features
 
-- **Local WebAssembly Processing**: Powered by `@ffmpeg/ffmpeg` compiled to WebAssembly. Your files never leave your device.
+- **Local Hardware-Accelerated Processing**: Videos are encoded with [Mediabunny](https://mediabunny.dev) on the browser's WebCodecs encoders (usually the GPU). Files the browser can't handle (AVI, unsupported codecs, GIFs) fall back to `@ffmpeg/ffmpeg` compiled to WebAssembly, which is only downloaded when needed. Your files never leave your device.
 - **Dynamic Bitrate Budgeting**: Computes exact video and audio bitrate thresholds based on duration and container muxing overhead to guarantee the target file size.
 - **Faststart Streaming**: Sets `-movflags +faststart` on videos so Discord plays media inline without requiring full downloads.
 - **GIF Optimization**: Re-encodes animated GIFs with palette generation and Bayer dithering to preserve the original format while drastically reducing file size.
@@ -18,7 +18,8 @@ All processing runs 100% locally in your browser using WebAssembly and HTML5 Can
 
 - Next.js 16 (App Router, Webpack mode)
 - Tailwind CSS v4 & PostCSS
-- `@ffmpeg/ffmpeg` 0.12 (Multi-threaded WebAssembly with `@ffmpeg/core-mt`)
+- Mediabunny (WebCodecs) with `@mediabunny/aac-encoder` for browsers without native AAC encoding
+- `@ffmpeg/ffmpeg` 0.12 as the fallback engine (Multi-threaded WebAssembly with `@ffmpeg/core-mt`)
 - Motion
 - Google Fonts Icons (Material Symbols Rounded)
 - Fonts: Outfit, Google Sans Flex, Google Sans Code

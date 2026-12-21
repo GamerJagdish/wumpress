@@ -964,9 +964,18 @@ export default function HomePage() {
               rel="noopener noreferrer"
               className="text-[#949ba4] hover:text-white underline underline-offset-2 transition-colors duration-150"
             >
-              Wumpress v1.1
+              Wumpress
             </a>{' '}
             using{' '}
+            <a
+              href="https://mediabunny.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#949ba4] hover:text-white underline underline-offset-2 transition-colors duration-150"
+            >
+              Mediabunny
+            </a>{' '}
+            +{' '}
             <a
               href="https://github.com/ffmpegwasm/ffmpeg.wasm"
               target="_blank"
