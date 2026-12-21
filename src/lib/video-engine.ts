@@ -157,7 +157,7 @@ export async function compressVideo(
 
     if (controller.signal.aborted) throw new CompressionCanceledError();
     activeEngine = 'ffmpeg';
-    options.onProgress(2, 'Loading ffmpeg.wasm engine...');
+    options.onProgress(2, 'Loading ffmpeg.wasm engine...', {});
     return await compressVideoWithFFmpeg(options);
   } finally {
     if (activeController === controller) {

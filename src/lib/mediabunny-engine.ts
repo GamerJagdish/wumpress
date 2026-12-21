@@ -15,6 +15,7 @@ import {
   type DiscardedTrack,
 } from 'mediabunny';
 import { calculateVideoBitrates } from './calculator';
+import { createEtaEstimator } from './eta';
 import { CompressionCanceledError, MediabunnyUnsupportedError, TargetSizeMissedError } from './engine-errors';
 import { CompressionConfig, EncodingStats, ScaleMode } from './types';
 
@@ -129,6 +130,7 @@ export async function compressVideoWithMediabunny({
 }: MediabunnyVideoOptions): Promise<MediabunnyResult> {
   const log = (line: string) => onLog?.(`[Wumpress] ${line}`);
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  const eta = createEtaEstimator();
 
   try {
     onProgress(2, 'Reading video file...');
@@ -269,9 +271,9 @@ export async function compressVideoWithMediabunny({
       });
       assertUsable(conversion);
 
+      // Each pass fills the bar from 5% to 95%; a retry starts it over with its own ETA.
       const startedAt = performance.now();
-      const span = 90 / MAX_ATTEMPTS;
-      const base = 5 + span * (attempt - 1);
+      eta.reset();
       conversion.onProgress = (p, processedTime) => {
         const elapsed = (performance.now() - startedAt) / 1000;
         const stats: EncodingStats = {
@@ -279,13 +281,15 @@ export async function compressVideoWithMediabunny({
           fps: elapsed > 0 ? Math.round(framesEncoded / elapsed) : undefined,
           time: formatClock(processedTime),
           speed: elapsed > 0 ? `${(processedTime / elapsed).toFixed(2)}x` : undefined,
+          etaSeconds: eta.update(p),
         };
-        onProgress(Math.min(95, Math.round(base + p * span)), undefined, stats);
+        onProgress(Math.min(95, Math.round(5 + p * 90)), undefined, stats);
       };
 
       onProgress(
-        Math.round(base),
-        attempt === 1 ? 'Encoding video with WebCodecs...' : `Over target, re-encoding at ${videoKbps}k...`
+        5,
+        attempt === 1 ? 'Encoding video with WebCodecs...' : `Over target, re-encoding at ${videoKbps}k...`,
+        {}
       );
       await execute(conversion, signal);
 

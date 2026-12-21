@@ -1,6 +1,7 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL, fetchFile } from '@ffmpeg/util';
 import { BitrateCalculation, getResolutionFilter } from './calculator';
+import { createEtaEstimator } from './eta';
 import { CompressionConfig, EncodingStats } from './types';
 
 export type FFmpegCoreType = '@ffmpeg/core-mt' | '@ffmpeg/core';
@@ -168,13 +169,15 @@ export async function compressVideoWithFFmpeg({
   onLog,
 }: VideoCompressionOptions): Promise<{ blob: Blob; fileName: string }> {
   let currentStats: EncodingStats | undefined;
+  const eta = createEtaEstimator();
+  let etaSeconds: number | undefined;
 
   const logHandler = ({ message }: { message: string }) => {
     if (onLog) onLog(message);
     const parsed = parseEncodingStats(message);
     if (parsed) {
       currentStats = parsed;
-      onProgress(-1, undefined, parsed);
+      onProgress(-1, undefined, { ...parsed, etaSeconds });
     }
   };
 
@@ -192,7 +195,8 @@ export async function compressVideoWithFFmpeg({
       pct = Math.min(99, Math.round((currentSeconds / durationSeconds) * 100));
     }
     pct = Math.max(1, Math.min(99, pct));
-    onProgress(pct, undefined, currentStats);
+    etaSeconds = eta.update(pct / 100);
+    onProgress(pct, undefined, { ...currentStats, etaSeconds });
   };
 
   ffmpeg.on('progress', progressHandler);
@@ -252,6 +256,7 @@ export async function compressVideoWithFFmpeg({
     args.push('-y', outputFileName);
 
     onProgress(8, 'Encoding video...');
+    eta.reset();
     const exitCode = await ffmpeg.exec(args);
 
     if (exitCode !== 0) {

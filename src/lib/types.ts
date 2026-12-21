@@ -47,6 +47,8 @@ export interface EncodingStats {
   time?: string;
   speed?: string;
   bitrate?: string;
+  /** Estimated seconds left in the current encoding pass. */
+  etaSeconds?: number;
 }
 
 export interface CompressionProgress {
