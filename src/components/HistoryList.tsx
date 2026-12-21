@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trash2, Film, Image as ImageIcon, Clock, Eye, Download, X } from 'lucide-react';
 import { HistoryItem } from '../lib/types';
@@ -28,6 +28,8 @@ function formatRelativeTime(timestamp: number): string {
 export default function HistoryList({ items, onOpen, onDelete, onClearAll }: HistoryListProps) {
   const [preview, setPreview] = useState<{ item: HistoryItem; url: string } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  // Whether the current press started on the backdrop, so a drag that ends outside doesn't close the preview
+  const pressStartedOnBackdropRef = useRef(false);
 
   const handleOpenPreview = (item: HistoryItem) => {
     if (preview?.url) {
@@ -207,7 +209,15 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
       {/* Preview Modal */}
       <AnimatePresence>
         {preview && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs select-none">
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs select-none"
+            onMouseDown={(e) => {
+              pressStartedOnBackdropRef.current = e.target === e.currentTarget;
+            }}
+            onClick={(e) => {
+              if (pressStartedOnBackdropRef.current && e.target === e.currentTarget) handleClosePreview();
+            }}
+          >
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
