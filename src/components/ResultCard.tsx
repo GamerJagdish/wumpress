@@ -15,10 +15,12 @@ interface ResultCardProps {
   logs?: string[];
   /** Fire confetti on mount. Off when reopening a past result from history. */
   celebrate?: boolean;
+  /** Label of the button that leaves this screen. */
+  closeLabel?: string;
   onReset: () => void;
 }
 
-export default function ResultCard({ result, logs = [], celebrate = true, onReset }: ResultCardProps) {
+export default function ResultCard({ result, logs = [], celebrate = true, closeLabel = 'Wumpress Another', onReset }: ResultCardProps) {
   const [showLogs, setShowLogs] = useState(false);
 
   useEffect(() => {
@@ -99,7 +101,7 @@ export default function ResultCard({ result, logs = [], celebrate = true, onRese
         </ActionButton>
 
         <ActionButton variant="secondary" icon={RefreshCw} onClick={onReset} className="w-full sm:w-auto">
-          Wumpress Another
+          {closeLabel}
         </ActionButton>
       </div>
 

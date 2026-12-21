@@ -20,6 +20,7 @@ import TargetSelector from '@/components/TargetSelector';
 import AdvancedSettings from '@/components/AdvancedSettings';
 import ProgressCard from '@/components/ProgressCard';
 import ResultCard from '@/components/ResultCard';
+import BatchResultCard from '@/components/BatchResultCard';
 import ActiveJobCard from '@/components/ActiveJobCard';
 import HistoryList from '@/components/HistoryList';
 import ClickSpark from '@/components/ClickSpark';
@@ -39,6 +40,7 @@ import {
 import { compressVideo, cancelVideoCompression } from '@/lib/video-engine';
 import { compressGif, cancelGifCompression } from '@/lib/gif-engine';
 import { CompressionCanceledError } from '@/lib/engine-errors';
+import { fireConfetti } from '@/lib/confetti';
 import { compressImage } from '@/lib/image-compressor';
 import {
   getAllHistory,
@@ -75,7 +77,20 @@ function formatLength({ durationSeconds, trim }: MediaMetadata): string {
   return trim ? `${formatDuration(trim.end - trim.start)} of ${total}` : total;
 }
 
-type ViewMode = 'upload' | 'progress' | 'result';
+const toResult = (item: HistoryItem): CompressionResult => ({
+  blob: item.blob,
+  downloadUrl: URL.createObjectURL(item.blob),
+  outputSizeBytes: item.outputSizeBytes,
+  originalSizeBytes: item.originalSizeBytes,
+  savingsPercentage: item.savingsPercentage,
+  fileName: item.fileName,
+  mediaType: item.mediaType,
+  durationSeconds: item.durationSeconds,
+  timeElapsed: item.timeElapsed,
+  logs: item.logs,
+});
+
+type ViewMode = 'upload' | 'progress' | 'result' | 'batch';
 
 interface QueueItemRowProps {
   item: QueuedCompression;
@@ -233,6 +248,8 @@ export default function HomePage() {
   const [result, setResult] = useState<CompressionResult | null>(null);
   // True when the result screen shows a past file opened from history, not the job that just finished
   const [resultFromHistory, setResultFromHistory] = useState(false);
+  // Files finished since the queue started, shown together when there's more than one
+  const [batch, setBatch] = useState<HistoryItem[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>('upload');
   const [activeFileName, setActiveFileName] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueuedCompression[]>([]);
@@ -247,6 +264,7 @@ export default function HomePage() {
 
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const queueRef = useRef<QueuedCompression[]>([]);
+  const finishedRef = useRef<HistoryItem[]>([]);
   const viewModeRef = useRef<ViewMode>('upload');
   const isCancellingRef = useRef(false);
   const cancelTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -327,18 +345,7 @@ export default function HomePage() {
   const handleOpenHistoryResult = useCallback(
     (item: HistoryItem) => {
       if (result?.downloadUrl) URL.revokeObjectURL(result.downloadUrl);
-      setResult({
-        blob: item.blob,
-        downloadUrl: URL.createObjectURL(item.blob),
-        outputSizeBytes: item.outputSizeBytes,
-        originalSizeBytes: item.originalSizeBytes,
-        savingsPercentage: item.savingsPercentage,
-        fileName: item.fileName,
-        mediaType: item.mediaType,
-        durationSeconds: item.durationSeconds,
-        timeElapsed: item.timeElapsed,
-        logs: item.logs,
-      });
+      setResult(toResult(item));
       setResultFromHistory(true);
       setViewMode('result');
       window.history.pushState({ step: 'result' }, '');
@@ -356,14 +363,21 @@ export default function HomePage() {
     if (result?.downloadUrl) URL.revokeObjectURL(result.downloadUrl);
     setResult(null);
     setResultFromHistory(false);
+    setViewMode(batch.length > 0 ? 'batch' : 'upload');
+  }, [resultFromHistory, result, batch, handleReset]);
+
+  const handleCloseBatch = useCallback(() => {
+    setBatch([]);
     setViewMode('upload');
-  }, [resultFromHistory, result, handleReset]);
+  }, []);
 
   // Handle browser Back button with History API
   useEffect(() => {
     const handlePopState = () => {
       if (result) {
         handleCloseResult();
+      } else if (viewModeRef.current === 'batch') {
+        handleCloseBatch();
       } else if (selectedFiles.length > 0) {
         handleClearSelectedFiles();
         setViewMode('upload');
@@ -376,7 +390,7 @@ export default function HomePage() {
     return () => {
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [result, selectedFiles, isCompressing, handleCloseResult, handleClearSelectedFiles]);
+  }, [result, selectedFiles, isCompressing, handleCloseResult, handleCloseBatch, handleClearSelectedFiles]);
 
   const handleFilesSelect = async (allFiles: File[]) => {
     const files = allFiles.filter(isMediaFile);
@@ -387,7 +401,8 @@ export default function HomePage() {
 
     // Files can be dropped or pasted on any screen, so leave the current one to show their settings
     if (viewMode === 'result') handleCloseResult();
-    else if (viewMode === 'progress') setViewMode('upload');
+    setBatch([]);
+    setViewMode('upload');
 
     try {
       const inspected = await Promise.all(files.map((file) => inspectFile(file)));
@@ -471,6 +486,26 @@ export default function HomePage() {
     setQueue((prev) => prev.slice(1));
     executeCompressionRef.current?.(nextItem.metadata, nextItem.config);
     return true;
+  }, []);
+
+  /** Shows what the queue produced once its last file is done, unless the user is on another screen. */
+  const showFinishedFiles = useCallback(() => {
+    const finished = finishedRef.current;
+    finishedRef.current = [];
+    if (viewModeRef.current !== 'progress') return;
+    if (finished.length === 0) {
+      setViewMode('upload');
+    } else if (finished.length === 1) {
+      setResult(toResult(finished[0]));
+      setResultFromHistory(false);
+      setViewMode('result');
+      window.history.pushState({ step: 'result' }, '');
+    } else {
+      setBatch(finished);
+      setViewMode('batch');
+      window.history.pushState({ step: 'batch' }, '');
+      fireConfetti();
+    }
   }, []);
 
   const executeCompression = useCallback(
@@ -568,7 +603,6 @@ export default function HomePage() {
         if (timerRef.current) clearInterval(timerRef.current);
 
         const elapsedSeconds = Math.max(1, Math.floor((Date.now() - startTime) / 1000));
-        const downloadUrl = URL.createObjectURL(outputBlob);
         const savingsPercentage = Math.max(
           0,
           Math.round(
@@ -576,31 +610,20 @@ export default function HomePage() {
           )
         );
 
-        const compResult: CompressionResult = {
-          blob: outputBlob,
-          downloadUrl,
-          outputSizeBytes: outputBlob.size,
-          originalSizeBytes: targetMeta.originalSizeBytes,
-          savingsPercentage,
-          fileName: finalFileName,
-          mediaType: finalFileName.endsWith('.mp4') ? 'video' : targetMeta.type,
-          timeElapsed: elapsedSeconds,
-          logs: jobLogs,
-        };
-
         // Persist to IndexedDB history
         const { item: savedHistoryItem, saved, removedIds } = await saveHistory({
           fileName: finalFileName,
           originalSizeBytes: targetMeta.originalSizeBytes,
           outputSizeBytes: outputBlob.size,
           savingsPercentage,
-          mediaType: compResult.mediaType,
+          mediaType: finalFileName.endsWith('.mp4') ? 'video' : targetMeta.type,
           durationSeconds: outputSeconds,
           timeElapsed: elapsedSeconds,
           blob: outputBlob,
           logs: jobLogs,
         });
 
+        finishedRef.current = [...finishedRef.current, savedHistoryItem];
         setHistory((prev) => [
           savedHistoryItem,
           ...prev.filter((item) => item.id !== savedHistoryItem.id && !removedIds.includes(item.id)),
@@ -634,15 +657,7 @@ export default function HomePage() {
             error: null,
           });
 
-          // If the user was viewing the progress card, show the result card
-          if (viewModeRef.current === 'progress') {
-            setResult(compResult);
-            setResultFromHistory(false);
-            setViewMode('result');
-            if (typeof window !== 'undefined') {
-              window.history.pushState({ step: 'result' }, '');
-            }
-          }
+          showFinishedFiles();
         }
       } catch (err: unknown) {
         if (timerRef.current) clearInterval(timerRef.current);
@@ -675,11 +690,11 @@ export default function HomePage() {
             timeElapsed: 0,
             error: null,
           });
-          setViewMode((prev) => (prev === 'progress' ? 'upload' : prev));
+          showFinishedFiles();
         }
       }
     },
-    [handlePostCancellation, startNextInQueue, addNotice]
+    [handlePostCancellation, startNextInQueue, showFinishedFiles, addNotice]
   );
 
   useEffect(() => {
@@ -719,6 +734,7 @@ export default function HomePage() {
     setSelectedFiles([]);
     setNotices([]);
     setResult(null);
+    finishedRef.current = [];
     setViewMode('progress');
     if (typeof window !== 'undefined') {
       window.history.pushState({ step: 'progress' }, '');
@@ -842,8 +858,12 @@ export default function HomePage() {
                 result={result}
                 logs={result.logs}
                 celebrate={!resultFromHistory}
+                closeLabel={batch.length > 0 ? 'Back to Results' : undefined}
                 onReset={handleCloseResult}
               />
+            ) : batch.length > 0 && viewMode === 'batch' ? (
+              /* Everything a finished queue produced */
+              <BatchResultCard items={batch} onOpen={handleOpenHistoryResult} onReset={handleCloseBatch} />
             ) : isCompressing && viewMode === 'progress' ? (
               /* Full Progress View */
               <ProgressCard
