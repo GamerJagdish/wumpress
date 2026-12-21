@@ -3,6 +3,13 @@
 import { motion } from 'motion/react';
 import { CompressionConfig, EngineMode, FpsMode, MediaType } from '../lib/types';
 
+const IMAGE_FORMATS: { format: CompressionConfig['imageFormat']; label: string; title: string }[] = [
+  { format: 'auto', label: 'Auto', title: 'Keeps images that already fit, and uses WebP for the rest' },
+  { format: 'webp', label: 'WebP', title: 'Always convert to WebP' },
+  { format: 'jpeg', label: 'JPEG', title: 'Always convert to JPEG' },
+  { format: 'png', label: 'PNG', title: 'Always convert to PNG' },
+];
+
 interface AdvancedSettingsProps {
   config: CompressionConfig;
   onChange: (updated: Partial<CompressionConfig>) => void;
@@ -27,8 +34,28 @@ export default function AdvancedSettings({
   const hasVideo = types.has('video');
   const hasGif = types.has('gif');
 
-  const selectedFormat = config.imageFormat === 'auto' ? 'webp' : config.imageFormat;
-  const isAutoActive = config.imageFormat === 'auto' || config.imageFormat === 'webp';
+  const imageFormatButtons = (
+    <div className="grid grid-cols-4 gap-2">
+      {IMAGE_FORMATS.map(({ format, label, title }) => (
+        <motion.button
+          key={format}
+          type="button"
+          disabled={disabled}
+          title={title}
+          onClick={() => onChange({ imageFormat: format })}
+          whileTap={disabled ? {} : { scale: 0.96 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+          className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors select-none font-['Outfit'] ${
+            config.imageFormat === format
+              ? 'border-[#5865f2] bg-[#5865f2] text-white'
+              : 'border-[#383a40] bg-[#313338] text-[#dbdee1] hover:border-[#4e5058]'
+          }`}
+        >
+          {label}
+        </motion.button>
+      ))}
+    </div>
+  );
 
   // If only images in batch
   if (hasImage && !hasVideo && !hasGif) {
@@ -37,55 +64,7 @@ export default function AdvancedSettings({
         <label className="text-xs uppercase tracking-wider text-[#949ba4] font-bold font-['Outfit'] block mb-2.5">
           Image Format
         </label>
-        <div className="grid grid-cols-3 gap-2">
-          {/* WebP */}
-          <motion.button
-            type="button"
-            disabled={disabled}
-            onClick={() => onChange({ imageFormat: 'webp' })}
-            whileTap={disabled ? {} : { scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors select-none font-['Outfit'] ${
-              selectedFormat === 'webp'
-                ? 'border-[#5865f2] bg-[#5865f2] text-white'
-                : 'border-[#383a40] bg-[#313338] text-[#dbdee1] hover:border-[#4e5058]'
-            }`}
-          >
-            {isAutoActive ? 'WebP (Auto)' : 'WebP'}
-          </motion.button>
-
-          {/* JPEG */}
-          <motion.button
-            type="button"
-            disabled={disabled}
-            onClick={() => onChange({ imageFormat: 'jpeg' })}
-            whileTap={disabled ? {} : { scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors select-none font-['Outfit'] ${
-              selectedFormat === 'jpeg'
-                ? 'border-[#5865f2] bg-[#5865f2] text-white'
-                : 'border-[#383a40] bg-[#313338] text-[#dbdee1] hover:border-[#4e5058]'
-            }`}
-          >
-            JPEG
-          </motion.button>
-
-          {/* PNG */}
-          <motion.button
-            type="button"
-            disabled={disabled}
-            onClick={() => onChange({ imageFormat: 'png' })}
-            whileTap={disabled ? {} : { scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-            className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors select-none font-['Outfit'] ${
-              selectedFormat === 'png'
-                ? 'border-[#5865f2] bg-[#5865f2] text-white'
-                : 'border-[#383a40] bg-[#313338] text-[#dbdee1] hover:border-[#4e5058]'
-            }`}
-          >
-            PNG
-          </motion.button>
-        </div>
+        {imageFormatButtons}
       </div>
     );
   }
@@ -263,52 +242,7 @@ export default function AdvancedSettings({
           <span className="text-xs text-[#949ba4] font-bold block mb-2 font-['Outfit']">
             Image Format (for images in bulk)
           </span>
-          <div className="grid grid-cols-3 gap-2">
-            <motion.button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange({ imageFormat: 'webp' })}
-              whileTap={disabled ? {} : { scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-              className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors select-none font-['Outfit'] ${
-                selectedFormat === 'webp'
-                  ? 'border-[#5865f2] bg-[#5865f2] text-white'
-                  : 'border-[#383a40] bg-[#313338] text-[#dbdee1] hover:border-[#4e5058]'
-              }`}
-            >
-              {isAutoActive ? 'WebP (Auto)' : 'WebP'}
-            </motion.button>
-
-            <motion.button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange({ imageFormat: 'jpeg' })}
-              whileTap={disabled ? {} : { scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-              className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors select-none font-['Outfit'] ${
-                selectedFormat === 'jpeg'
-                  ? 'border-[#5865f2] bg-[#5865f2] text-white'
-                  : 'border-[#383a40] bg-[#313338] text-[#dbdee1] hover:border-[#4e5058]'
-              }`}
-            >
-              JPEG
-            </motion.button>
-
-            <motion.button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange({ imageFormat: 'png' })}
-              whileTap={disabled ? {} : { scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-              className={`py-2 px-3 rounded-xl border text-xs font-bold transition-colors select-none font-['Outfit'] ${
-                selectedFormat === 'png'
-                  ? 'border-[#5865f2] bg-[#5865f2] text-white'
-                  : 'border-[#383a40] bg-[#313338] text-[#dbdee1] hover:border-[#4e5058]'
-              }`}
-            >
-              PNG
-            </motion.button>
-          </div>
+          {imageFormatButtons}
         </div>
       )}
     </div>
