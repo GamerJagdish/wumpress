@@ -1,5 +1,41 @@
 import { MediaMetadata, MediaType } from './types';
 
+type VideoProbe = Pick<
+  MediaMetadata,
+  'width' | 'height' | 'durationSeconds' | 'container' | 'videoCodec' | 'audioCodec'
+>;
+
+/**
+ * Reads duration, display size and codecs straight from the container with Mediabunny.
+ * Returns null for files it can't read (AVI, FLV, ...), which then use the <video> probe.
+ */
+async function probeWithMediabunny(file: File): Promise<VideoProbe | null> {
+  try {
+    const { Input, BlobSource, ALL_FORMATS } = await import('mediabunny');
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+    try {
+      const format = await input.getFormat();
+      const videoTrack = await input.getPrimaryVideoTrack();
+      if (!videoTrack) return null;
+      const audioTrack = await input.getPrimaryAudioTrack();
+      const durationSeconds = await input.computeDuration();
+      if (!(durationSeconds > 0)) return null;
+      return {
+        container: format.name,
+        width: await videoTrack.getDisplayWidth(),
+        height: await videoTrack.getDisplayHeight(),
+        durationSeconds,
+        videoCodec: await videoTrack.getCodec(),
+        audioCodec: audioTrack ? await audioTrack.getCodec() : null,
+      };
+    } finally {
+      input.dispose();
+    }
+  } catch {
+    return null;
+  }
+}
+
 export async function inspectFile(file: File): Promise<MediaMetadata> {
   const mime = file.type.toLowerCase();
   const name = file.name.toLowerCase();
@@ -14,6 +50,19 @@ export async function inspectFile(file: File): Promise<MediaMetadata> {
   const previewUrl = URL.createObjectURL(file);
 
   if (type === 'video') {
+    const probe = await probeWithMediabunny(file);
+    if (probe) {
+      return {
+        file,
+        name: file.name,
+        type: 'video',
+        originalSizeBytes: file.size,
+        mimeType: file.type || 'video/mp4',
+        previewUrl,
+        ...probe,
+      };
+    }
+
     return new Promise((resolve) => {
       const video = document.createElement('video');
       video.preload = 'metadata';

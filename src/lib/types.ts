@@ -13,6 +13,10 @@ export interface MediaMetadata {
   width?: number;
   height?: number;
   durationSeconds?: number;
+  /** Container and codec names from Mediabunny, when it can read the file. */
+  container?: string;
+  videoCodec?: string | null;
+  audioCodec?: string | null;
   previewUrl: string;
 }
 
