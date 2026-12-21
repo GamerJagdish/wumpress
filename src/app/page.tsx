@@ -31,6 +31,7 @@ import NoticeCard, { type Notice } from '@/components/NoticeCard';
 
 import { inspectFile, isMediaFile } from '@/lib/media-inspector';
 import { usePageFiles } from '@/lib/use-page-files';
+import { loadConfig, saveConfig } from '@/lib/settings';
 import { useTabTitle } from '@/lib/use-tab-title';
 import { formatBytes, formatDuration } from '@/lib/calculator';
 import {
@@ -58,16 +59,6 @@ import {
   QueuedCompression,
   TrimRange,
 } from '@/lib/types';
-
-const DEFAULT_CONFIG: CompressionConfig = {
-  targetSizeMB: 20,
-  safetyFactor: 0.94,
-  audioMode: 'standard',
-  scaleMode: 'auto',
-  fpsMode: 'auto',
-  imageFormat: 'auto',
-  engine: 'auto',
-};
 
 /** Trimming needs to know how long the video is, which some formats don't tell the browser. */
 const canTrim = (media: MediaMetadata) => media.type === 'video' && (media.durationSeconds ?? 0) > 1;
@@ -236,7 +227,7 @@ export default function HomePage() {
   const [selectedFiles, setSelectedFiles] = useState<MediaMetadata[]>([]);
   // Preview URL of the selected file whose trimmer is open
   const [trimmingUrl, setTrimmingUrl] = useState<string | null>(null);
-  const [config, setConfig] = useState<CompressionConfig>(DEFAULT_CONFIG);
+  const [config, setConfig] = useState<CompressionConfig>(loadConfig);
   const [progress, setProgress] = useState<CompressionProgress>({
     status: 'idle',
     progress: 0,
@@ -438,7 +429,9 @@ export default function HomePage() {
   };
 
   const handleConfigChange = (updated: Partial<CompressionConfig>) => {
-    setConfig((prev) => ({ ...prev, ...updated }));
+    const next = { ...config, ...updated };
+    setConfig(next);
+    saveConfig(next);
   };
 
   const handlePostCancellation = useCallback((targetMeta: MediaMetadata) => {
