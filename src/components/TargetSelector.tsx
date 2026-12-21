@@ -8,7 +8,7 @@ interface TargetSelectorProps {
   disabled?: boolean;
 }
 
-const PRESETS = [10, 20, 25, 50];
+const PRESETS = [10, 20, 50, 100];
 
 export default function TargetSelector({
   targetMB,
