@@ -28,7 +28,7 @@ import VideoTrimmer from '@/components/VideoTrimmer';
 import NoticeCard, { type Notice } from '@/components/NoticeCard';
 
 import { inspectFile } from '@/lib/media-inspector';
-import { calculateVideoBitrates, getUsefulKbps, formatBytes, formatDuration } from '@/lib/calculator';
+import { formatBytes, formatDuration } from '@/lib/calculator';
 import {
   getDetectedCore,
   subscribeCoreChange,
@@ -490,14 +490,6 @@ export default function HomePage() {
       const { trim } = targetMeta;
       const outputSeconds = trim ? trim.end - trim.start : targetMeta.durationSeconds;
 
-      const calculation = calculateVideoBitrates(
-        outputSeconds || 10,
-        targetConfig.targetSizeMB,
-        targetConfig.audioMode,
-        targetConfig.safetyFactor,
-        getUsefulKbps(targetMeta.originalSizeBytes, targetMeta.durationSeconds, targetMeta.videoCodec)
-      );
-
       try {
         let outputBlob: Blob = targetMeta.file;
         let finalFileName: string = targetMeta.name;
@@ -505,10 +497,10 @@ export default function HomePage() {
         if (targetMeta.type === 'video') {
           const res = await compressVideo({
             file: targetMeta.file,
-            durationSeconds: outputSeconds || 10,
+            durationSeconds: targetMeta.durationSeconds,
+            videoCodec: targetMeta.videoCodec,
             trim,
             config: targetConfig,
-            calculation,
             onProgress: (pct, stage, stats) => {
               setProgress((prev) => ({
                 ...prev,

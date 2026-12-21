@@ -1,6 +1,6 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL, fetchFile } from '@ffmpeg/util';
-import { BitrateCalculation, getPresetScale, getResolutionFilter } from './calculator';
+import { calculateVideoBitrates, getPresetScale, getResolutionFilter, getUsefulKbps } from './calculator';
 import { createEtaEstimator } from './eta';
 import { CompressionConfig, EncodingStats, TrimRange } from './types';
 
@@ -153,27 +153,46 @@ export async function getFFmpeg(onLog?: (message: string) => void): Promise<FFmp
 
 export interface VideoCompressionOptions {
   file: File;
-  /** Length of the output, so the trimmed length when `trim` is set. */
-  durationSeconds: number;
+  /** Length of the whole video. Missing when the browser can't read it. */
+  durationSeconds?: number;
+  videoCodec?: string | null;
   trim?: TrimRange;
   config: CompressionConfig;
-  calculation: BitrateCalculation;
   onProgress: (percent: number, stage?: string, stats?: EncodingStats) => void;
   onLog?: (line: string) => void;
+}
+
+/** Asks ffmpeg how long a video is, for formats the browser can't open. */
+async function readDuration(ffmpeg: FFmpeg, inputFileName: string): Promise<number> {
+  let seconds = 0;
+  const onLog = ({ message }: { message: string }) => {
+    const match = message.match(/Duration:\s*(\d+):(\d+):([\d.]+)/);
+    if (match) seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+  };
+  ffmpeg.on('log', onLog);
+  try {
+    // Exits with an error because there's no output file, after printing the details
+    await ffmpeg.exec(['-hide_banner', '-i', inputFileName]);
+  } finally {
+    ffmpeg.off('log', onLog);
+  }
+  if (seconds <= 0) throw new Error("Couldn't read how long this video is, so its size can't be planned.");
+  return seconds;
 }
 
 export async function compressVideoWithFFmpeg({
   file,
   durationSeconds,
+  videoCodec,
   trim,
   config,
-  calculation,
   onProgress,
   onLog,
 }: VideoCompressionOptions): Promise<{ blob: Blob; fileName: string }> {
   let currentStats: EncodingStats | undefined;
   const eta = createEtaEstimator();
   let etaSeconds: number | undefined;
+  let outputSeconds = 0;
 
   const logHandler = ({ message }: { message: string }) => {
     if (onLog) onLog(message);
@@ -194,9 +213,9 @@ export async function compressVideoWithFFmpeg({
   const progressHandler = ({ progress, time }: { progress: number; time: number }) => {
     let pct = Math.round(progress * 100);
     // ffmpeg measures progress against the whole input, so a trimmed clip needs its own math
-    if ((trim || pct <= 0 || pct > 100) && durationSeconds > 0 && time > 0) {
+    if ((trim || pct <= 0 || pct > 100) && outputSeconds > 0 && time > 0) {
       const currentSeconds = time / 1000000;
-      pct = Math.min(99, Math.round((currentSeconds / durationSeconds) * 100));
+      pct = Math.min(99, Math.round((currentSeconds / outputSeconds) * 100));
     }
     pct = Math.max(1, Math.min(99, pct));
     etaSeconds = eta.update(pct / 100);
@@ -211,8 +230,17 @@ export async function compressVideoWithFFmpeg({
     await ffmpeg.writeFile(inputFileName, fileData);
 
     onProgress(5, 'Setting up target bitrate...');
+    const inputSeconds = durationSeconds ?? (await readDuration(ffmpeg, inputFileName));
+    outputSeconds = trim ? trim.end - trim.start : inputSeconds;
+    const calculation = calculateVideoBitrates(
+      outputSeconds,
+      config.targetSizeMB,
+      config.audioMode,
+      config.safetyFactor,
+      getUsefulKbps(file.size, inputSeconds, videoCodec)
+    );
 
-    const args: string[] = trim ? ['-ss', trim.start.toFixed(3), '-t', durationSeconds.toFixed(3)] : [];
+    const args: string[] = trim ? ['-ss', trim.start.toFixed(3), '-t', outputSeconds.toFixed(3)] : [];
     args.push('-i', inputFileName);
 
     const filter = getResolutionFilter(config.scaleMode, calculation.recommendedScale);

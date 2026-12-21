@@ -21,8 +21,8 @@ import { CompressionConfig, EncodingStats, ScaleMode, TrimRange } from './types'
 
 export interface MediabunnyVideoOptions {
   file: File;
-  /** Length of the output, so the trimmed length when `trim` is set. */
-  durationSeconds: number;
+  /** Length of the whole video, used when the container doesn't say. */
+  durationSeconds?: number;
   trim?: TrimRange;
   config: CompressionConfig;
   signal: AbortSignal;
@@ -160,6 +160,7 @@ export async function compressVideoWithMediabunny({
     // The container's own duration beats the <video> element's guess (which falls back to 10s).
     const probedDuration = await input.computeDuration();
     const duration = trim ? trim.end - trim.start : probedDuration > 0 ? probedDuration : durationSeconds;
+    if (!duration) throw new MediabunnyUnsupportedError('Unknown video length');
     const keptShare = trim && probedDuration > 0 ? Math.min(1, duration / probedDuration) : 1;
     const keepAudio = config.audioMode !== 'mute' && audioTrack !== null;
     const targetBytes = config.targetSizeMB * 1024 * 1024;

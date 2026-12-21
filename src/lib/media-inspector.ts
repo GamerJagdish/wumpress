@@ -77,7 +77,7 @@ export async function inspectFile(file: File): Promise<MediaMetadata> {
       };
 
       video.onloadedmetadata = () => {
-        const durationSeconds = video.duration || 1;
+        const durationSeconds = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined;
         const width = video.videoWidth || 1920;
         const height = video.videoHeight || 1080;
         cleanUp();
