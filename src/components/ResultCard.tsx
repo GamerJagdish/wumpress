@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Clock, Download, RefreshCw } from 'lucide-react';
 import { CompressionResult } from '../lib/types';
-import { formatBytes, formatDuration } from '../lib/calculator';
+import { formatDuration } from '../lib/calculator';
 import { fireConfetti } from '../lib/confetti';
+import SizeChange from './SizeChange';
 import SuccessBadge from './SuccessBadge';
 import LogViewer, { LogsToggle } from './LogViewer';
 import ActionButton from './ActionButton';
@@ -58,15 +59,7 @@ export default function ResultCard({ result, logs = [], celebrate = true, closeL
         </p>
 
         <div className="flex items-center gap-2 text-sm sm:text-base font-semibold pt-0.5">
-          <span className="line-through text-[#949ba4]">
-            {formatBytes(result.originalSizeBytes)}
-          </span>
-          <span className="text-[#5865f2]">
-            {formatBytes(result.outputSizeBytes)}
-          </span>
-          <span className="text-[#23a55a]">
-            (-{result.savingsPercentage}%)
-          </span>
+          <SizeChange originalBytes={result.originalSizeBytes} outputBytes={result.outputSizeBytes} />
         </div>
       </div>
 

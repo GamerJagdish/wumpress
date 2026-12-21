@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { motion } from 'motion/react';
 import { Download, Film, Image as ImageIcon, Loader2, RefreshCw } from 'lucide-react';
 import { HistoryItem } from '../lib/types';
-import { formatBytes } from '../lib/calculator';
 import { downloadBlob, zipFiles } from '../lib/download';
+import SizeChange from './SizeChange';
 import SuccessBadge from './SuccessBadge';
 import ActionButton from './ActionButton';
 
@@ -22,7 +22,6 @@ export default function BatchResultCard({ items, onOpen, onReset }: BatchResultC
 
   const originalBytes = items.reduce((sum, item) => sum + item.originalSizeBytes, 0);
   const outputBytes = items.reduce((sum, item) => sum + item.outputSizeBytes, 0);
-  const savings = Math.max(0, Math.round(((originalBytes - outputBytes) / originalBytes) * 100));
 
   const handleDownloadAll = async () => {
     if (isZipping) return;
@@ -53,9 +52,7 @@ export default function BatchResultCard({ items, onOpen, onReset }: BatchResultC
           <SuccessBadge />
         </div>
         <div className="flex items-center gap-2 text-sm sm:text-base font-semibold">
-          <span className="line-through text-[#949ba4]">{formatBytes(originalBytes)}</span>
-          <span className="text-[#5865f2]">{formatBytes(outputBytes)}</span>
-          <span className="text-[#23a55a]">(-{savings}%)</span>
+          <SizeChange originalBytes={originalBytes} outputBytes={outputBytes} />
         </div>
       </div>
 
@@ -79,8 +76,7 @@ export default function BatchResultCard({ items, onOpen, onReset }: BatchResultC
                   {item.fileName}
                 </span>
                 <span className="flex items-center gap-2 text-[11px] pt-0.5">
-                  <span className="font-semibold text-[#5865f2]">{formatBytes(item.outputSizeBytes)}</span>
-                  <span className="text-[#23a55a] font-medium">(-{item.savingsPercentage}%)</span>
+                  <SizeChange originalBytes={item.originalSizeBytes} outputBytes={item.outputSizeBytes} compact />
                 </span>
               </span>
             </button>

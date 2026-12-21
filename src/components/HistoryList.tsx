@@ -6,6 +6,7 @@ import { Trash2, Film, Image as ImageIcon, Clock, Eye, Download, X } from 'lucid
 import { HistoryItem } from '../lib/types';
 import { formatBytes, formatDuration } from '../lib/calculator';
 import { downloadBlob } from '../lib/download';
+import SizeChange from './SizeChange';
 import ActionButton from './ActionButton';
 
 interface HistoryListProps {
@@ -146,12 +147,7 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
                     {item.fileName}
                   </h4>
                   <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#949ba4] pt-0.5">
-                    <span className="font-semibold text-[#5865f2]">
-                      {formatBytes(item.outputSizeBytes)}
-                    </span>
-                    <span className="text-[#23a55a] font-medium">
-                      (-{item.savingsPercentage}%)
-                    </span>
+                    <SizeChange originalBytes={item.originalSizeBytes} outputBytes={item.outputSizeBytes} compact />
                     <span className="text-[#80848e]">
                       {formatRelativeTime(item.timestamp)}
                     </span>
@@ -223,9 +219,10 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
                   {preview.item.fileName}
                 </h3>
                 <div className="flex items-center gap-2 text-xs text-[#949ba4]">
-                  <span className="line-through">{formatBytes(preview.item.originalSizeBytes)}</span>
-                  <span className="text-[#5865f2] font-bold">{formatBytes(preview.item.outputSizeBytes)}</span>
-                  <span className="text-[#23a55a] font-medium">(-{preview.item.savingsPercentage}%)</span>
+                  <SizeChange
+                    originalBytes={preview.item.originalSizeBytes}
+                    outputBytes={preview.item.outputSizeBytes}
+                  />
                 </div>
               </div>
 
