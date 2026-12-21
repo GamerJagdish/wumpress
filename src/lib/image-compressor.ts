@@ -6,6 +6,9 @@ export interface ImageCompressionOptions {
   onProgress: (percent: number, stage?: string) => void;
 }
 
+// Formats Discord shows inline, so a file in one of them can be sent as it is
+const SHAREABLE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
 export async function compressImage({
   file,
   config,
@@ -17,19 +20,18 @@ export async function compressImage({
 
   // Load image object
   const img = await loadImageFromFile(file);
+
+  const keepsFormat =
+    config.imageFormat === 'auto' ? SHAREABLE_TYPES.includes(file.type) : file.type === `image/${config.imageFormat}`;
+  if (keepsFormat && file.size <= config.targetSizeMB * 1024 * 1024) {
+    onProgress(100, 'Image already fits within target size');
+    return { blob: file, fileName: file.name };
+  }
+
   onProgress(25, 'Analyzing image dimensions and color depth...');
 
   let width = img.naturalWidth || img.width;
   let height = img.naturalHeight || img.height;
-
-  // If already under target size and format is web-friendly, return original or optimize slightly
-  if (file.size <= targetBytes && !file.type.includes('png') && file.size < 5 * 1024 * 1024) {
-    onProgress(100, 'Image already fits within target size');
-    return {
-      blob: file,
-      fileName: file.name,
-    };
-  }
 
   // Target output format: WebP offers best compression ratio for Discord previews
   const outputFormat =
