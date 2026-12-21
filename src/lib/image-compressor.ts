@@ -143,9 +143,9 @@ function loadImageFromFile(file: File): Promise<HTMLImageElement> {
       URL.revokeObjectURL(url);
       resolve(img);
     };
-    img.onerror = (err) => {
+    img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error('Failed to parse image data: ' + err));
+      reject(new Error("This image is damaged or in a format your browser can't open."));
     };
     img.src = url;
   });
