@@ -1,5 +1,7 @@
-import { CompressionCanceledError } from './engine-errors';
+import { CompressionCanceledError, MediabunnyUnsupportedError, TargetSizeMissedError } from './engine-errors';
 import { compressVideoWithFFmpeg, terminateFFmpeg, type VideoCompressionOptions } from './ffmpeg';
+import type { MediabunnyResult } from './mediabunny-engine';
+import type { WorkerRequest, WorkerResponse } from './mediabunny-worker-protocol';
 
 export type { VideoCompressionOptions };
 
@@ -8,10 +10,125 @@ type ActiveEngine = 'mediabunny' | 'ffmpeg';
 let activeController: AbortController | null = null;
 let activeEngine: ActiveEngine | null = null;
 
+let worker: Worker | null = null;
+let workerBroken = false;
+let nextJobId = 1;
+// If the worker doesn't confirm a cancel in time, it is terminated instead.
+const CANCEL_GRACE_MS = 2000;
+
+function getWorker(): Worker | null {
+  if (workerBroken || typeof Worker === 'undefined') return null;
+  if (!worker) {
+    try {
+      worker = new Worker(new URL('./mediabunny.worker.ts', import.meta.url), { type: 'module' });
+    } catch {
+      workerBroken = true;
+      return null;
+    }
+  }
+  return worker;
+}
+
+function terminateWorker() {
+  worker?.terminate();
+  worker = null;
+}
+
+/** Rebuilds the engine's error classes, which lose their type crossing the worker boundary. */
+function reviveError(name: string, message: string): Error {
+  switch (name) {
+    case 'CompressionCanceledError':
+      return new CompressionCanceledError();
+    case 'MediabunnyUnsupportedError':
+      return new MediabunnyUnsupportedError(message);
+    case 'TargetSizeMissedError':
+      return new TargetSizeMissedError(message);
+    default: {
+      const err = new Error(message);
+      err.name = name;
+      return err;
+    }
+  }
+}
+
+class WorkerStartError extends Error {}
+
+function runInWorker(w: Worker, options: VideoCompressionOptions, signal: AbortSignal): Promise<MediabunnyResult> {
+  const id = nextJobId++;
+  return new Promise((resolve, reject) => {
+    let gotMessage = false;
+    let cancelTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const cleanup = () => {
+      w.removeEventListener('message', onMessage);
+      w.removeEventListener('error', onError);
+      signal.removeEventListener('abort', onAbort);
+      if (cancelTimer) clearTimeout(cancelTimer);
+    };
+    const onMessage = ({ data: msg }: MessageEvent<WorkerResponse>) => {
+      if (msg.id !== id) return;
+      gotMessage = true;
+      switch (msg.type) {
+        case 'progress':
+          options.onProgress(msg.percent, msg.stage, msg.stats);
+          break;
+        case 'log':
+          options.onLog?.(msg.line);
+          break;
+        case 'done':
+          cleanup();
+          resolve({ blob: msg.blob, fileName: msg.fileName });
+          break;
+        case 'error':
+          cleanup();
+          reject(reviveError(msg.name, msg.message));
+          break;
+      }
+    };
+    const onError = (event: ErrorEvent) => {
+      cleanup();
+      terminateWorker();
+      // A worker that dies before answering most likely failed to load at all.
+      reject(gotMessage ? new Error(`WebCodecs worker crashed: ${event.message}`) : new WorkerStartError(event.message));
+    };
+    const onAbort = () => {
+      w.postMessage({ type: 'cancel', id } satisfies WorkerRequest);
+      cancelTimer = setTimeout(() => {
+        cleanup();
+        terminateWorker();
+        reject(new CompressionCanceledError());
+      }, CANCEL_GRACE_MS);
+    };
+
+    w.addEventListener('message', onMessage);
+    w.addEventListener('error', onError);
+    signal.addEventListener('abort', onAbort, { once: true });
+    const { file, durationSeconds, config } = options;
+    w.postMessage({ type: 'start', id, file, durationSeconds, config } satisfies WorkerRequest);
+  });
+}
+
+async function runMediabunny(options: VideoCompressionOptions, signal: AbortSignal): Promise<MediabunnyResult> {
+  const w = getWorker();
+  if (w) {
+    try {
+      return await runInWorker(w, options, signal);
+    } catch (err) {
+      if (!(err instanceof WorkerStartError)) throw err;
+      workerBroken = true;
+      options.onLog?.('[Wumpress] Background worker failed to start, encoding on the page instead');
+    }
+  }
+  // Same engine on the main thread, loaded on demand to keep it out of the initial bundle.
+  const { compressVideoWithMediabunny } = await import('./mediabunny-engine');
+  return compressVideoWithMediabunny({ ...options, signal });
+}
+
 /**
- * Compresses a video with Mediabunny (WebCodecs, usually hardware accelerated) and falls
- * back to ffmpeg.wasm when the browser can't handle the file or the output misses the
- * target size. ffmpeg's ~30 MB core is only downloaded when that fallback actually runs.
+ * Compresses a video with Mediabunny (WebCodecs, usually hardware accelerated) in a
+ * background worker, and falls back to ffmpeg.wasm when the browser can't handle the file
+ * or the output misses the target size. ffmpeg's ~30 MB core is only downloaded when that
+ * fallback actually runs.
  */
 export async function compressVideo(
   options: VideoCompressionOptions
@@ -23,9 +140,7 @@ export async function compressVideo(
   try {
     try {
       activeEngine = 'mediabunny';
-      // Loaded on demand so Mediabunny stays out of the initial page bundle.
-      const { compressVideoWithMediabunny } = await import('./mediabunny-engine');
-      return await compressVideoWithMediabunny({ ...options, signal: controller.signal });
+      return await runMediabunny(options, controller.signal);
     } catch (err) {
       if (controller.signal.aborted || err instanceof CompressionCanceledError) {
         throw new CompressionCanceledError();
