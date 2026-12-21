@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef, useSyncExternalStore, useCallback } from 'react';
 import { motion, AnimatePresence, Reorder, useDragControls } from 'motion/react';
 import {
-  AlertCircle,
   Film,
   Image as ImageIcon,
   RotateCcw,
@@ -24,6 +23,7 @@ import ActiveJobCard from '@/components/ActiveJobCard';
 import HistoryList from '@/components/HistoryList';
 import ClickSpark from '@/components/ClickSpark';
 import ActionButton from '@/components/ActionButton';
+import NoticeCard, { type Notice } from '@/components/NoticeCard';
 
 import { inspectFile } from '@/lib/media-inspector';
 import { calculateVideoBitrates, formatBytes, formatDuration } from '@/lib/calculator';
@@ -204,6 +204,7 @@ export default function HomePage() {
     error: null,
   });
   const [logs, setLogs] = useState<string[]>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
   const [result, setResult] = useState<CompressionResult | null>(null);
   // True when the result screen shows a past file opened from history, not the job that just finished
   const [resultFromHistory, setResultFromHistory] = useState(false);
@@ -272,6 +273,10 @@ export default function HomePage() {
     });
     setSelectedFiles([]);
   }, [selectedFiles]);
+
+  const addNotice = useCallback((notice: Notice) => {
+    setNotices((prev) => [...prev, notice]);
+  }, []);
 
   const handleReset = useCallback(() => {
     if (cancelTimeoutRef.current) {
@@ -351,7 +356,6 @@ export default function HomePage() {
   const handleFilesSelect = async (files: File[]) => {
     if (files.length === 0) return;
     try {
-      setProgress((prev) => ({ ...prev, error: null }));
       const inspected = await Promise.all(files.map((file) => inspectFile(file)));
       setSelectedFiles((prev) => [...prev, ...inspected]);
       if (typeof window !== 'undefined') {
@@ -359,11 +363,7 @@ export default function HomePage() {
       }
     } catch (err: unknown) {
       console.error(err);
-      setProgress((prev) => ({
-        ...prev,
-        status: 'error',
-        error: 'Failed to inspect one or more media files. Please try again.',
-      }));
+      addNotice({ tone: 'error', text: 'Failed to inspect one or more media files. Please try again.' });
     }
   };
 
@@ -416,6 +416,16 @@ export default function HomePage() {
       });
       setViewMode('upload');
     }
+  }, []);
+
+  /** Starts the next queued file, if there is one. */
+  const startNextInQueue = useCallback((): boolean => {
+    const nextItem = queueRef.current[0];
+    if (!nextItem) return false;
+    queueRef.current = queueRef.current.slice(1);
+    setQueue((prev) => prev.slice(1));
+    executeCompressionRef.current?.(nextItem.metadata, nextItem.config);
+    return true;
   }, []);
 
   const executeCompression = useCallback(
@@ -560,12 +570,7 @@ export default function HomePage() {
         }
 
         // Check if more items are waiting in the queue
-        if (queueRef.current.length > 0) {
-          const nextItem = queueRef.current[0];
-          queueRef.current = queueRef.current.slice(1);
-          setQueue((prev) => prev.slice(1));
-          executeCompressionRef.current?.(nextItem.metadata, nextItem.config);
-        } else {
+        if (!startNextInQueue()) {
           setActiveFileName(null);
           setProgress({
             status: 'completed',
@@ -603,15 +608,24 @@ export default function HomePage() {
         console.error('Compression failed:', err);
         const message =
           err instanceof Error ? err.message : 'Wumpressing failed due to an unexpected error.';
-        setProgress((prev) => ({
-          ...prev,
-          status: 'error',
-          error: message,
-        }));
-        setActiveFileName(null);
+        addNotice({ tone: 'error', text: `${targetMeta.name}: ${message}` });
+        if (targetMeta.previewUrl) URL.revokeObjectURL(targetMeta.previewUrl);
+
+        // One bad file shouldn't hold up the rest of the queue
+        if (!startNextInQueue()) {
+          setActiveFileName(null);
+          setProgress({
+            status: 'idle',
+            progress: 0,
+            currentStage: '',
+            timeElapsed: 0,
+            error: null,
+          });
+          setViewMode((prev) => (prev === 'progress' ? 'upload' : prev));
+        }
       }
     },
-    [handlePostCancellation]
+    [handlePostCancellation, startNextInQueue, addNotice]
   );
 
   useEffect(() => {
@@ -649,6 +663,7 @@ export default function HomePage() {
     }
 
     setSelectedFiles([]);
+    setNotices([]);
     setResult(null);
     setViewMode('progress');
     if (typeof window !== 'undefined') {
@@ -752,29 +767,8 @@ export default function HomePage() {
         <Header />
 
         <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-4 sm:py-6 flex flex-col justify-center select-text">
-          {/* Error Alert */}
           <AnimatePresence>
-            {progress.status === 'error' && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15 }}
-                className="mb-4 p-4 rounded-xl bg-[#392125] border border-[#5c2d33] text-[#f23f43] flex items-center justify-between gap-3 text-xs"
-              >
-                <div className="flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{progress.error || 'Failed to wumpress media.'}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="px-2.5 py-1 rounded bg-[#4e272d] hover:bg-[#5c2d33] text-white font-bold transition-colors cursor-pointer"
-                >
-                  Dismiss
-                </button>
-              </motion.div>
-            )}
+            {notices.length > 0 && <NoticeCard notices={notices} onDismiss={() => setNotices([])} />}
           </AnimatePresence>
 
           {/* Main Content Area */}
