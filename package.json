@@ -11,9 +11,11 @@
   "dependencies": {
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
+    "@mediabunny/aac-encoder": "^1.66.8",
     "@tailwindcss/postcss": "^4.3.5",
     "canvas-confetti": "^1.9.4",
     "lucide-react": "^1.72.0",
+    "mediabunny": "^1.66.8",
     "motion": "^14.14.0",
     "next": "16.4.6",
     "postcss": "^8.5.32",
