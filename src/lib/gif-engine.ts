@@ -1,6 +1,6 @@
+import { getPresetScale } from './calculator';
 import { CompressionCanceledError, TargetSizeMissedError } from './engine-errors';
 import { compressGifWithFFmpeg, terminateFFmpeg, type GifCompressionOptions } from './ffmpeg';
-import type { ScaleMode } from './types';
 
 export type { GifCompressionOptions };
 
@@ -9,7 +9,6 @@ const MiB = 1024 * 1024;
 const MAX_PASSES = 5;
 const MIN_SCALE = 0.2;
 const MIN_COLORS = 32;
-const PRESET_SHORT_SIDE: Partial<Record<ScaleMode, number>> = { '1080p': 1080, '720p': 720, '480p': 480 };
 
 let activeController: AbortController | null = null;
 let activeEngine: 'gifsicle' | 'ffmpeg' | null = null;
@@ -55,13 +54,6 @@ async function runGifsicle(input: ArrayBuffer, args: string[], signal: AbortSign
   });
 }
 
-/** Scale that brings the short side down to a resolution preset, or 1 when not needed. */
-function presetScale(scaleMode: ScaleMode, width?: number, height?: number): number {
-  const limit = PRESET_SHORT_SIDE[scaleMode];
-  if (!limit || !width || !height) return 1;
-  return Math.min(1, limit / Math.min(width, height));
-}
-
 const mb = (bytes: number) => (bytes / MiB).toFixed(2);
 
 /**
@@ -77,7 +69,7 @@ async function compressWithGifsicle(
   const input = await file.arrayBuffer();
   const target = config.targetSizeMB * MiB;
   const allowResize = config.scaleMode !== 'native';
-  let scale = presetScale(config.scaleMode, width, height);
+  let scale = getPresetScale(config.scaleMode, width, height);
   let colors: number | undefined;
   let pass = 0;
 
@@ -130,7 +122,7 @@ async function compressWithGifsicle(
 export async function compressGif(options: GifCompressionOptions): Promise<{ blob: Blob; fileName: string }> {
   const { file, config, width, height } = options;
   // Already under the target and no resolution preset asks for a smaller size: nothing to do.
-  if (file.size <= config.targetSizeMB * MiB && presetScale(config.scaleMode, width, height) >= 0.999) {
+  if (file.size <= config.targetSizeMB * MiB && getPresetScale(config.scaleMode, width, height) >= 0.999) {
     options.onLog?.(`[Wumpress] Already under ${config.targetSizeMB} MB, kept the original GIF`);
     options.onProgress(100, 'Already fits');
     return { blob: file, fileName: file.name };

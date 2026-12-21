@@ -1,6 +1,6 @@
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL, fetchFile } from '@ffmpeg/util';
-import { BitrateCalculation, getResolutionFilter } from './calculator';
+import { BitrateCalculation, getPresetScale, getResolutionFilter } from './calculator';
 import { createEtaEstimator } from './eta';
 import { CompressionConfig, EncodingStats } from './types';
 
@@ -297,74 +297,80 @@ export interface GifCompressionOptions {
   onLog?: (line: string) => void;
 }
 
+// Presets from lightest to strongest. The search starts at the one the size ratio suggests
+// and steps down until the GIF fits.
+const GIF_PRESETS = [
+  { scale: 1, fps: 15, colors: 128 },
+  { scale: 0.8, fps: 14, colors: 96 },
+  { scale: 0.65, fps: 12, colors: 64 },
+  { scale: 0.5, fps: 10, colors: 48 },
+  { scale: 0.4, fps: 8, colors: 32 },
+];
+
 export async function compressGifWithFFmpeg({
   file,
   config,
+  width,
+  height,
   onProgress,
   onLog,
 }: GifCompressionOptions): Promise<{ blob: Blob; fileName: string }> {
   const ffmpeg = await getFFmpeg(onLog);
   const inputFileName = `input_${Date.now()}.gif`;
   const outputFileName = `output_${Date.now()}.gif`;
+  const targetBytes = config.targetSizeMB * 1024 * 1024;
+  // Native keeps the size and only trims frame rate and colours; presets cap the short side.
+  const maxScale = config.scaleMode === 'native' ? 1 : getPresetScale(config.scaleMode, width, height);
+
+  const ratio = file.size > 0 ? (targetBytes * config.safetyFactor) / file.size : 1;
+  const first = ratio < 0.25 ? 3 : ratio < 0.5 ? 2 : ratio < 0.8 ? 1 : 0;
 
   try {
     onProgress(10, 'Loading animated GIF...');
-    const fileData = await fetchFile(file);
-    await ffmpeg.writeFile(inputFileName, fileData);
+    await ffmpeg.writeFile(inputFileName, await fetchFile(file));
 
-    onProgress(30, 'Optimizing GIF palette and frames...');
+    let lastSize = 0;
+    for (let i = first; i < GIF_PRESETS.length; i++) {
+      const preset = GIF_PRESETS[i];
+      const scale = config.scaleMode === 'native' ? 1 : Math.min(preset.scale, maxScale);
+      const resize = scale < 0.999 ? `scale=trunc(iw*${scale.toFixed(3)}/2)*2:-2:flags=lanczos,` : '';
+      const filter = `fps=${preset.fps},${resize}split[s0][s1];[s0]palettegen=max_colors=${preset.colors}[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3`;
 
-    const targetBytes = config.targetSizeMB * 1024 * 1024 * config.safetyFactor;
-    const ratio = file.size > 0 ? targetBytes / file.size : 1;
+      const args = ['-i', inputFileName, '-vf', filter, '-y', outputFileName];
+      if (isMultiThreaded) args.splice(args.length - 2, 0, '-threads', '2');
 
-    let scale = 1;
-    let fps = 15;
-    let maxColors = 128;
+      const pass = i - first;
+      onProgress(Math.min(90, 20 + pass * 18), pass === 0 ? 'Encoding GIF...' : 'Over target, encoding smaller...');
+      const exitCode = await ffmpeg.exec(args);
+      if (exitCode !== 0) throw new Error(`FFmpeg exited with error code ${exitCode}`);
 
-    if (ratio < 0.25) {
-      scale = 0.5;
-      fps = 10;
-      maxColors = 48;
-    } else if (ratio < 0.5) {
-      scale = 0.65;
-      fps = 12;
-      maxColors = 64;
-    } else if (ratio < 0.8) {
-      scale = 0.8;
-      fps = 14;
-      maxColors = 96;
+      const data = (await ffmpeg.readFile(outputFileName)) as Uint8Array;
+      lastSize = data.length;
+      onLog?.(
+        `[Wumpress] ffmpeg GIF pass ${pass + 1}: ${Math.round(scale * 100)}% size, ${preset.fps} fps, ` +
+          `${preset.colors} colours -> ${(lastSize / 1024 / 1024).toFixed(2)} MB (target ${config.targetSizeMB} MB)`
+      );
+
+      if (lastSize <= targetBytes) {
+        onProgress(100, 'Complete');
+        const cleanBaseName = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+        return {
+          blob: new Blob([data.buffer as ArrayBuffer], { type: 'image/gif' }),
+          fileName: `${cleanBaseName}_wumpressed.gif`,
+        };
+      }
     }
 
-    const filter =
-      scale < 1
-        ? `fps=${fps},scale=trunc(iw*${scale}/2)*2:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=${maxColors}[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3`
-        : `fps=${fps},split[s0][s1];[s0]palettegen=max_colors=${maxColors}[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3`;
-
-    const args = ['-i', inputFileName, '-vf', filter, '-y', outputFileName];
-    if (isMultiThreaded) {
-      args.splice(args.length - 2, 0, '-threads', '2');
-    }
-
-    onProgress(50, 'Encoding GIF...');
-    await ffmpeg.exec(args);
-
-    onProgress(95, 'Writing GIF file...');
-    const data = (await ffmpeg.readFile(outputFileName)) as Uint8Array;
-    const blob = new Blob([data.buffer as ArrayBuffer], { type: 'image/gif' });
-
+    throw new Error(
+      `Couldn't get this GIF under ${config.targetSizeMB} MB (smallest was ${(lastSize / 1024 / 1024).toFixed(2)} MB). ` +
+        (config.scaleMode === 'native' ? 'Try a larger target or allow resizing.' : 'Try a larger target.')
+    );
+  } finally {
     try {
       await ffmpeg.deleteFile(inputFileName);
       await ffmpeg.deleteFile(outputFileName);
     } catch {
       // Ignore cleanup
     }
-
-    const cleanBaseName = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
-    return {
-      blob,
-      fileName: `${cleanBaseName}_wumpressed.gif`,
-    };
-  } finally {
-    //
   }
 }

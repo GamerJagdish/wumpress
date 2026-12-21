@@ -96,6 +96,15 @@ export function formatBitrate(kbps: number): string {
   return `${Math.round(kbps)} kbps`;
 }
 
+const PRESET_SHORT_SIDE: Partial<Record<ScaleMode, number>> = { '1080p': 1080, '720p': 720, '480p': 480 };
+
+/** Scale that brings the short side down to a resolution preset, or 1 when not needed or unknown. */
+export function getPresetScale(scaleMode: ScaleMode, width?: number, height?: number): number {
+  const limit = PRESET_SHORT_SIDE[scaleMode];
+  if (!limit || !width || !height) return 1;
+  return Math.min(1, limit / Math.min(width, height));
+}
+
 export function getResolutionFilter(
   scaleMode: ScaleMode,
   recommendedScale: string
