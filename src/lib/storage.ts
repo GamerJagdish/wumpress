@@ -67,9 +67,27 @@ export async function getAllHistory(): Promise<HistoryItem[]> {
   }
 }
 
+/** Resolves once the item is really on disk: a full disk can fail the transaction after the put succeeded. */
+async function putItem(item: HistoryItem): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error || new Error('Saving to IndexedDB was aborted'));
+    transaction.objectStore(STORE_NAME).put(item);
+  });
+}
+
+export interface SaveHistoryResult {
+  item: HistoryItem;
+  /** False when the file couldn't be stored, so it's only available until the page closes. */
+  saved: boolean;
+}
+
+/** Never throws: a finished file must stay available even when it can't be stored. */
 export async function saveHistory(
   item: Omit<HistoryItem, 'id' | 'timestamp'> & { id?: string; timestamp?: number }
-): Promise<HistoryItem> {
+): Promise<SaveHistoryResult> {
   const finalItem: HistoryItem = {
     ...item,
     id: item.id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `item_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`),
@@ -77,28 +95,15 @@ export async function saveHistory(
   };
 
   if (!isIndexedDBAvailable()) {
-    return finalItem;
+    return { item: finalItem, saved: false };
   }
 
   try {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite');
-      const store = transaction.objectStore(STORE_NAME);
-      const request = store.put(finalItem);
-
-      request.onsuccess = () => {
-        resolve(finalItem);
-      };
-
-      request.onerror = () => {
-        console.warn('Failed to save item to IndexedDB:', request.error);
-        reject(request.error);
-      };
-    });
+    await putItem(finalItem);
+    return { item: finalItem, saved: true };
   } catch (err) {
-    console.warn('Error saving to IndexedDB:', err);
-    return finalItem;
+    console.warn('Failed to save item to IndexedDB:', err);
+    return { item: finalItem, saved: false };
   }
 }
 

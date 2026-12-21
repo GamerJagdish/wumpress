@@ -547,7 +547,7 @@ export default function HomePage() {
         };
 
         // Persist to IndexedDB history
-        const savedHistoryItem = await saveHistory({
+        const { item: savedHistoryItem, saved } = await saveHistory({
           fileName: finalFileName,
           originalSizeBytes: targetMeta.originalSizeBytes,
           outputSizeBytes: outputBlob.size,
@@ -563,6 +563,12 @@ export default function HomePage() {
           savedHistoryItem,
           ...prev.filter((item) => item.id !== savedHistoryItem.id),
         ]);
+        if (!saved) {
+          addNotice({
+            tone: 'info',
+            text: `${finalFileName} couldn't be saved to your browser's storage. Download it before you close or refresh this page.`,
+          });
+        }
 
         // Revoke the original input preview URL to free memory
         if (targetMeta.previewUrl) {
