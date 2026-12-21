@@ -11,13 +11,16 @@ import LogViewer, { LogsToggle } from './LogViewer';
 interface ResultCardProps {
   result: CompressionResult;
   logs?: string[];
+  /** Fire confetti on mount. Off when reopening a past result from history. */
+  celebrate?: boolean;
   onReset: () => void;
 }
 
-export default function ResultCard({ result, logs = [], onReset }: ResultCardProps) {
+export default function ResultCard({ result, logs = [], celebrate = true, onReset }: ResultCardProps) {
   const [showLogs, setShowLogs] = useState(false);
 
   useEffect(() => {
+    if (!celebrate) return;
     try {
       confetti({
         particleCount: 45,
@@ -29,7 +32,7 @@ export default function ResultCard({ result, logs = [], onReset }: ResultCardPro
     } catch {
       //
     }
-  }, []);
+  }, [celebrate]);
 
   return (
     <motion.div

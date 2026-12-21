@@ -209,6 +209,8 @@ export default function HomePage() {
   });
   const [logs, setLogs] = useState<string[]>([]);
   const [result, setResult] = useState<CompressionResult | null>(null);
+  // True when the result screen shows a past file opened from history, not the job that just finished
+  const [resultFromHistory, setResultFromHistory] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('upload');
   const [activeFileName, setActiveFileName] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueuedCompression[]>([]);
@@ -296,11 +298,45 @@ export default function HomePage() {
     setViewMode('upload');
   }, [result, handleClearSelectedFiles]);
 
+  const handleOpenHistoryResult = useCallback(
+    (item: HistoryItem) => {
+      if (result?.downloadUrl) URL.revokeObjectURL(result.downloadUrl);
+      setResult({
+        blob: item.blob,
+        downloadUrl: URL.createObjectURL(item.blob),
+        outputSizeBytes: item.outputSizeBytes,
+        originalSizeBytes: item.originalSizeBytes,
+        savingsPercentage: item.savingsPercentage,
+        fileName: item.fileName,
+        mediaType: item.mediaType,
+        durationSeconds: item.durationSeconds,
+        timeElapsed: item.timeElapsed,
+      });
+      setResultFromHistory(true);
+      setViewMode('result');
+      window.history.pushState({ step: 'result' }, '');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [result]
+  );
+
+  // Leaving a history result only goes back to uploads, so a job running in the background keeps its progress
+  const handleCloseResult = useCallback(() => {
+    if (!resultFromHistory) {
+      handleReset();
+      return;
+    }
+    if (result?.downloadUrl) URL.revokeObjectURL(result.downloadUrl);
+    setResult(null);
+    setResultFromHistory(false);
+    setViewMode('upload');
+  }, [resultFromHistory, result, handleReset]);
+
   // Handle browser Back button with History API
   useEffect(() => {
     const handlePopState = () => {
       if (result) {
-        handleReset();
+        handleCloseResult();
       } else if (selectedFiles.length > 0) {
         handleClearSelectedFiles();
         setViewMode('upload');
@@ -313,7 +349,7 @@ export default function HomePage() {
     return () => {
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [result, selectedFiles, isCompressing, handleReset, handleClearSelectedFiles]);
+  }, [result, selectedFiles, isCompressing, handleCloseResult, handleClearSelectedFiles]);
 
   const handleFilesSelect = async (files: File[]) => {
     if (files.length === 0) return;
@@ -539,6 +575,7 @@ export default function HomePage() {
           // If the user was viewing the progress card, show the result card
           if (viewModeRef.current === 'progress') {
             setResult(compResult);
+            setResultFromHistory(false);
             setViewMode('result');
             if (typeof window !== 'undefined') {
               window.history.pushState({ step: 'result' }, '');
@@ -741,7 +778,12 @@ export default function HomePage() {
           <div className="space-y-4">
             {/* Result View */}
             {result && viewMode === 'result' ? (
-              <ResultCard result={result} logs={logs} onReset={handleReset} />
+              <ResultCard
+                result={result}
+                logs={resultFromHistory ? [] : logs}
+                celebrate={!resultFromHistory}
+                onReset={handleCloseResult}
+              />
             ) : isCompressing && viewMode === 'progress' ? (
               /* Full Progress View */
               <ProgressCard
@@ -949,6 +991,7 @@ export default function HomePage() {
                 {/* Persistent History List */}
                 <HistoryList
                   items={history}
+                  onOpen={handleOpenHistoryResult}
                   onDelete={handleDeleteHistory}
                   onClearAll={handleClearHistory}
                 />

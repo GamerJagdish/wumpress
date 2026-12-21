@@ -8,6 +8,7 @@ import { formatBytes, formatDuration } from '../lib/calculator';
 
 interface HistoryListProps {
   items: HistoryItem[];
+  onOpen: (item: HistoryItem) => void;
   onDelete: (id: string) => void;
   onClearAll: () => void;
 }
@@ -24,7 +25,7 @@ function formatRelativeTime(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export default function HistoryList({ items, onDelete, onClearAll }: HistoryListProps) {
+export default function HistoryList({ items, onOpen, onDelete, onClearAll }: HistoryListProps) {
   const [preview, setPreview] = useState<{ item: HistoryItem; url: string } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -124,7 +125,17 @@ export default function HistoryList({ items, onDelete, onClearAll }: HistoryList
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, x: -10 }}
               transition={{ duration: 0.15 }}
-              className="bg-[#2b2d31] border border-[#383a40] hover:border-[#474a52] rounded-xl p-3 sm:p-3.5 flex items-center justify-between gap-3 transition-colors group"
+              role="button"
+              tabIndex={0}
+              title="Open result"
+              onClick={() => onOpen(item)}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  onOpen(item);
+                }
+              }}
+              className="bg-[#2b2d31] border border-[#383a40] hover:border-[#474a52] rounded-xl p-3 sm:p-3.5 flex items-center justify-between gap-3 transition-colors group cursor-pointer"
             >
               <div className="flex items-center gap-3 overflow-hidden min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-[#313338] border border-[#3f4147] flex items-center justify-center shrink-0 text-[#5865f2]">
@@ -159,8 +170,8 @@ export default function HistoryList({ items, onDelete, onClearAll }: HistoryList
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="flex items-center gap-1.5 shrink-0">
+              {/* Action Buttons (clicks here don't open the result) */}
+              <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                 <button
                   type="button"
                   onClick={() => handleOpenPreview(item)}
