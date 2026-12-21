@@ -2,7 +2,7 @@
 
 import { useRef } from 'react';
 import { motion } from 'motion/react';
-import { UploadCloud } from 'lucide-react';
+import { ShieldCheck, UploadCloud } from 'lucide-react';
 
 interface DropzoneProps {
   onFilesSelect: (files: File[]) => void;
@@ -62,6 +62,11 @@ export default function Dropzone({ onFilesSelect }: DropzoneProps) {
           >
             Choose Files
           </button>
+
+          <p className="mt-5 flex items-center gap-1.5 text-xs text-[#949ba4]">
+            <ShieldCheck className="w-4 h-4 text-[#23a55a] shrink-0" />
+            Your files never leave your device
+          </p>
         </div>
       </motion.div>
     </div>
