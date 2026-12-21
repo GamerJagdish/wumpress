@@ -96,14 +96,13 @@ export async function inspectFile(file: File): Promise<MediaMetadata> {
 
       video.onerror = () => {
         cleanUp();
-        // Fallback if metadata read fails
+        // The browser can't read this format, so size and duration stay unknown
         resolve({
           file,
           name: file.name,
           type: 'video',
           originalSizeBytes: file.size,
           mimeType: file.type || 'video/mp4',
-          durationSeconds: 10,
           previewUrl,
         });
       };

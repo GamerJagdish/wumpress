@@ -14,7 +14,7 @@ import {
   type ConversionVideoOptions,
   type DiscardedTrack,
 } from 'mediabunny';
-import { calculateVideoBitrates } from './calculator';
+import { calculateVideoBitrates, getUsefulKbps } from './calculator';
 import { createEtaEstimator } from './eta';
 import { CompressionCanceledError, MediabunnyUnsupportedError, TargetSizeMissedError } from './engine-errors';
 import { CompressionConfig, EncodingStats, ScaleMode } from './types';
@@ -203,7 +203,8 @@ export async function compressVideoWithMediabunny({
       duration,
       config.targetSizeMB,
       keepAudio ? config.audioMode : 'mute',
-      config.safetyFactor
+      config.safetyFactor,
+      getUsefulKbps(file.size, probedDuration, videoCodec)
     );
     const { width, height } = getOutputSize(srcWidth, srcHeight, config.scaleMode, calculation.recommendedScale);
     const frameRate = config.fpsMode === '30' ? 30 : config.fpsMode === '60' ? 60 : undefined;

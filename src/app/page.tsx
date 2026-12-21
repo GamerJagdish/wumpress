@@ -26,7 +26,7 @@ import ActionButton from '@/components/ActionButton';
 import NoticeCard, { type Notice } from '@/components/NoticeCard';
 
 import { inspectFile } from '@/lib/media-inspector';
-import { calculateVideoBitrates, formatBytes, formatDuration } from '@/lib/calculator';
+import { calculateVideoBitrates, getUsefulKbps, formatBytes, formatDuration } from '@/lib/calculator';
 import {
   getDetectedCore,
   subscribeCoreChange,
@@ -459,7 +459,8 @@ export default function HomePage() {
         targetMeta.durationSeconds || 10,
         targetConfig.targetSizeMB,
         targetConfig.audioMode,
-        targetConfig.safetyFactor
+        targetConfig.safetyFactor,
+        getUsefulKbps(targetMeta.originalSizeBytes, targetMeta.durationSeconds, targetMeta.videoCodec)
       );
 
       try {

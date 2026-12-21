@@ -23,11 +23,26 @@ export function getAudioBitrateKbps(mode: AudioMode): number {
   }
 }
 
+/**
+ * The most H.264 bitrate worth spending on a file: a bit more than it already has, or twice as
+ * much for newer codecs that need fewer bits. Undefined when the duration is unknown.
+ */
+export function getUsefulKbps(
+  fileSizeBytes: number,
+  durationSec?: number,
+  videoCodec?: string | null
+): number | undefined {
+  if (!durationSec || durationSec <= 0) return undefined;
+  const averageKbps = (fileSizeBytes * 8) / 1000 / durationSec;
+  return Math.ceil(averageKbps * (videoCodec === 'avc' ? 1.25 : 2));
+}
+
 export function calculateVideoBitrates(
   durationSec: number,
   targetMB: number,
   audioMode: AudioMode = 'standard',
-  safetyFactor = 0.94
+  safetyFactor = 0.94,
+  usefulKbps?: number
 ): BitrateCalculation {
   // Enforce minimum duration of 1 second for calculation stability
   const safeDuration = Math.max(1, durationSec);
@@ -48,10 +63,6 @@ export function calculateVideoBitrates(
     videoBitrateKbps = 64;
   }
 
-  // Constrained VBR parameters to keep within target without buffer overflow
-  const maxRateKbps = Math.floor(videoBitrateKbps * 1.2);
-  const bufSizeKbps = Math.floor(videoBitrateKbps * 2.0);
-
   // Recommend optimal scale to preserve quality when bitrate is low
   let recommendedScale = 'native';
   if (videoBitrateKbps < 500) {
@@ -61,6 +72,15 @@ export function calculateVideoBitrates(
   } else if (videoBitrateKbps < 3500) {
     recommendedScale = '1080p';
   }
+
+  // Filling a big budget for a short clip would only make the file larger, not better
+  if (usefulKbps) {
+    videoBitrateKbps = Math.max(64, Math.min(videoBitrateKbps, usefulKbps));
+  }
+
+  // Constrained VBR parameters to keep within target without buffer overflow
+  const maxRateKbps = Math.floor(videoBitrateKbps * 1.2);
+  const bufSizeKbps = Math.floor(videoBitrateKbps * 2.0);
 
   return {
     totalBitrateKbps,
