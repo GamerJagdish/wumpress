@@ -109,6 +109,20 @@ export function formatDuration(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
+/** Like formatDuration, but with tenths of a second: 83.42 -> "1:23.4". */
+export function formatTimecode(seconds: number): string {
+  const tenths = Math.max(0, Math.round(seconds * 10));
+  const mins = Math.floor(tenths / 600);
+  return `${mins}:${((tenths % 600) / 10).toFixed(1).padStart(4, '0')}`;
+}
+
+/** Reads "83.4", "1:23.4" or "1:02:03" as seconds. Returns null for anything else. */
+export function parseTimecode(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^(\d+:){0,2}\d+(\.\d+)?$/.test(trimmed)) return null;
+  return trimmed.split(':').reduce((total, part) => total * 60 + parseFloat(part), 0);
+}
+
 export function formatBitrate(kbps: number): string {
   if (kbps >= 1000) {
     return `${(kbps / 1000).toFixed(2)} Mbps`;

@@ -11,6 +11,7 @@ import {
   Pencil,
   Check,
   GripVertical,
+  Scissors,
 } from 'lucide-react';
 
 import Header from '@/components/Header';
@@ -23,6 +24,7 @@ import ActiveJobCard from '@/components/ActiveJobCard';
 import HistoryList from '@/components/HistoryList';
 import ClickSpark from '@/components/ClickSpark';
 import ActionButton from '@/components/ActionButton';
+import VideoTrimmer from '@/components/VideoTrimmer';
 import NoticeCard, { type Notice } from '@/components/NoticeCard';
 
 import { inspectFile } from '@/lib/media-inspector';
@@ -49,6 +51,7 @@ import {
   CompressionResult,
   HistoryItem,
   QueuedCompression,
+  TrimRange,
 } from '@/lib/types';
 
 const DEFAULT_CONFIG: CompressionConfig = {
@@ -61,6 +64,15 @@ const DEFAULT_CONFIG: CompressionConfig = {
   engine: 'auto',
 };
 
+/** Trimming needs to know how long the video is, which some formats don't tell the browser. */
+const canTrim = (media: MediaMetadata) => media.type === 'video' && (media.durationSeconds ?? 0) > 1;
+
+/** "3:02", or "0:15 of 3:02" once trimmed. */
+function formatLength({ durationSeconds, trim }: MediaMetadata): string {
+  const total = formatDuration(durationSeconds ?? 0);
+  return trim ? `${formatDuration(trim.end - trim.start)} of ${total}` : total;
+}
+
 type ViewMode = 'upload' | 'progress' | 'result';
 
 interface QueueItemRowProps {
@@ -70,6 +82,7 @@ interface QueueItemRowProps {
   onToggleEdit: () => void;
   onRemove: () => void;
   onUpdateConfig: (updated: Partial<CompressionConfig>) => void;
+  onTrimChange: (trim: TrimRange | undefined) => void;
   onCloseEdit: () => void;
 }
 
@@ -80,6 +93,7 @@ function QueueItemRow({
   onToggleEdit,
   onRemove,
   onUpdateConfig,
+  onTrimChange,
   onCloseEdit,
 }: QueueItemRowProps) {
   const dragControls = useDragControls();
@@ -123,8 +137,9 @@ function QueueItemRow({
             <span className="text-white font-bold truncate block font-['Outfit']">
               {item.metadata.name}
             </span>
-            <div className="flex items-center gap-2 text-[11px] text-[#949ba4]">
+            <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-[#949ba4] [&>span]:whitespace-nowrap">
               <span>{formatBytes(item.metadata.originalSizeBytes)}</span>
+              {item.metadata.trim && <span className="text-[#80848e]">({formatLength(item.metadata)})</span>}
               <span className="text-[#5865f2] font-semibold">
                 Target: {item.config.targetSizeMB} MB
               </span>
@@ -169,6 +184,12 @@ function QueueItemRow({
           transition={{ duration: 0.15 }}
           className="p-3.5 pt-0 border-t border-[#383a40] space-y-3 bg-[#242629]/50"
         >
+          {canTrim(item.metadata) && (
+            <div className="pt-3.5">
+              <VideoTrimmer media={item.metadata} onChange={onTrimChange} />
+            </div>
+          )}
+
           <div className="pt-2">
             <TargetSelector
               targetMB={item.config.targetSizeMB}
@@ -195,6 +216,8 @@ function QueueItemRow({
 
 export default function HomePage() {
   const [selectedFiles, setSelectedFiles] = useState<MediaMetadata[]>([]);
+  // Preview URL of the selected file whose trimmer is open
+  const [trimmingUrl, setTrimmingUrl] = useState<string | null>(null);
   const [config, setConfig] = useState<CompressionConfig>(DEFAULT_CONFIG);
   const [progress, setProgress] = useState<CompressionProgress>({
     status: 'idle',
@@ -371,8 +394,17 @@ export default function HomePage() {
     const fileToRemove = selectedFiles[index];
     if (fileToRemove?.previewUrl) {
       URL.revokeObjectURL(fileToRemove.previewUrl);
+      if (trimmingUrl === fileToRemove.previewUrl) setTrimmingUrl(null);
     }
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const toggleTrimmer = (media: MediaMetadata) => {
+    setTrimmingUrl((prev) => (prev === media.previewUrl ? null : media.previewUrl));
+  };
+
+  const handleTrimChange = (previewUrl: string, trim: TrimRange | undefined) => {
+    setSelectedFiles((prev) => prev.map((f) => (f.previewUrl === previewUrl ? { ...f, trim } : f)));
   };
 
   const handleConfigChange = (updated: Partial<CompressionConfig>) => {
@@ -701,6 +733,13 @@ export default function HomePage() {
     );
   };
 
+  const handleTrimQueued = (id: string, trim: TrimRange | undefined) => {
+    queueRef.current = queueRef.current.map((item) =>
+      item.id === id ? { ...item, metadata: { ...item.metadata, trim } } : item
+    );
+    setQueue(queueRef.current);
+  };
+
   const handleReorderQueue = (newQueue: QueuedCompression[]) => {
     queueRef.current = newQueue;
     setQueue(newQueue);
@@ -775,6 +814,7 @@ export default function HomePage() {
     }
   };
 
+  const isTrimming = selectedFiles.some((f) => f.previewUrl === trimmingUrl);
   const uniqueSelectedTypes = Array.from(new Set(selectedFiles.map((f) => f.type)));
   const totalSelectedBytes = selectedFiles.reduce((acc, f) => acc + f.originalSizeBytes, 0);
 
@@ -816,40 +856,68 @@ export default function HomePage() {
               >
                 {selectedFiles.length === 1 ? (
                   /* Single Media File Card */
-                  <div className="bg-[#2b2d31] border border-[#383a40] rounded-2xl p-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 overflow-hidden">
-                      <div className="w-10 h-10 rounded-xl bg-[#313338] border border-[#3f4147] flex items-center justify-center shrink-0">
-                        {selectedFiles[0].type === 'video' ? (
-                          <Film className="w-5 h-5 text-[#5865f2]" />
-                        ) : (
-                          <ImageIcon className="w-5 h-5 text-[#5865f2]" />
-                        )}
-                      </div>
-                      <div className="overflow-hidden">
-                        <h3 className="text-sm font-bold text-white truncate max-w-[200px] sm:max-w-md font-['Outfit']">
-                          {selectedFiles[0].name}
-                        </h3>
-                        <div className="flex items-center gap-2 text-xs text-[#949ba4]">
-                          <span>{formatBytes(selectedFiles[0].originalSizeBytes)}</span>
-                          {selectedFiles[0].durationSeconds && (
-                            <span className="text-[#80848e]">
-                              ({formatDuration(selectedFiles[0].durationSeconds)})
-                            </span>
+                  <div className="bg-[#2b2d31] border border-[#383a40] rounded-2xl p-4 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 overflow-hidden min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-[#313338] border border-[#3f4147] flex items-center justify-center shrink-0">
+                          {selectedFiles[0].type === 'video' ? (
+                            <Film className="w-5 h-5 text-[#5865f2]" />
+                          ) : (
+                            <ImageIcon className="w-5 h-5 text-[#5865f2]" />
                           )}
                         </div>
+                        <div className="overflow-hidden">
+                          <h3 className="text-sm font-bold text-white truncate max-w-[200px] sm:max-w-md font-['Outfit']">
+                            {selectedFiles[0].name}
+                          </h3>
+                          <div className="flex items-center gap-2 text-xs text-[#949ba4]">
+                            <span>{formatBytes(selectedFiles[0].originalSizeBytes)}</span>
+                            {selectedFiles[0].durationSeconds && (
+                              <span className="text-[#80848e]">
+                                ({formatLength(selectedFiles[0])})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {canTrim(selectedFiles[0]) && (
+                          <motion.button
+                            type="button"
+                            onClick={() => toggleTrimmer(selectedFiles[0])}
+                            aria-expanded={trimmingUrl === selectedFiles[0].previewUrl}
+                            whileTap={{ scale: 0.95 }}
+                            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                            className={`px-3 py-1.5 rounded-xl border text-xs flex items-center gap-1 transition-colors cursor-pointer ${
+                              trimmingUrl === selectedFiles[0].previewUrl
+                                ? 'bg-[#5865f2] border-[#5865f2] text-white'
+                                : 'bg-[#313338] hover:bg-[#383a40] active:bg-[#2b2d31] border-[#3f4147] text-[#949ba4] hover:text-white'
+                            }`}
+                          >
+                            <Scissors className="w-3.5 h-3.5" />
+                            <span>Trim</span>
+                          </motion.button>
+                        )}
+                        <motion.button
+                          type="button"
+                          onClick={handleClearSelectedFiles}
+                          whileTap={{ scale: 0.95 }}
+                          transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                          className="px-3 py-1.5 rounded-xl bg-[#313338] hover:bg-[#383a40] active:bg-[#2b2d31] border border-[#3f4147] text-xs text-[#949ba4] hover:text-white flex items-center gap-1 transition-colors shrink-0 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Change</span>
+                        </motion.button>
                       </div>
                     </div>
 
-                    <motion.button
-                      type="button"
-                      onClick={handleClearSelectedFiles}
-                      whileTap={{ scale: 0.95 }}
-                      transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                      className="px-3 py-1.5 rounded-xl bg-[#313338] hover:bg-[#383a40] active:bg-[#2b2d31] border border-[#3f4147] text-xs text-[#949ba4] hover:text-white flex items-center gap-1 transition-colors shrink-0 cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Change</span>
-                    </motion.button>
+                    {trimmingUrl === selectedFiles[0].previewUrl && (
+                      <VideoTrimmer
+                        media={selectedFiles[0]}
+                        onChange={(trim) => handleTrimChange(selectedFiles[0].previewUrl, trim)}
+                      />
+                    )}
                   </div>
                 ) : (
                   /* Bulk Upload Summary Card */
@@ -879,43 +947,69 @@ export default function HomePage() {
                     </div>
 
                     {/* Scrollable list of files in this batch */}
-                    <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                    <div className={`overflow-y-auto space-y-1.5 pr-1 ${isTrimming ? '' : 'max-h-48'}`}>
                       {selectedFiles.map((file, idx) => (
                         <div
-                          key={`${file.name}_${idx}`}
-                          className="bg-[#1e1f22] border border-[#383a40] rounded-xl p-2.5 flex items-center justify-between gap-2.5 text-xs"
+                          key={file.previewUrl}
+                          className="bg-[#1e1f22] border border-[#383a40] rounded-xl p-2.5 space-y-2.5 text-xs"
                         >
-                          <div className="flex items-center gap-2.5 overflow-hidden min-w-0">
-                            <div className="w-6 h-6 rounded-lg bg-[#313338] flex items-center justify-center shrink-0 text-[#5865f2]">
-                              {file.type === 'video' ? (
-                                <Film className="w-3.5 h-3.5" />
-                              ) : (
-                                <ImageIcon className="w-3.5 h-3.5" />
-                              )}
-                            </div>
-                            <div className="overflow-hidden min-w-0">
-                              <span className="text-white font-bold truncate block">
-                                {file.name}
-                              </span>
-                              <div className="text-[11px] text-[#949ba4]">
-                                <span>{formatBytes(file.originalSizeBytes)}</span>
-                                {file.durationSeconds && (
-                                  <span className="text-[#80848e] ml-1">
-                                    ({formatDuration(file.durationSeconds)})
-                                  </span>
+                          <div className="flex items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2.5 overflow-hidden min-w-0">
+                              <div className="w-6 h-6 rounded-lg bg-[#313338] flex items-center justify-center shrink-0 text-[#5865f2]">
+                                {file.type === 'video' ? (
+                                  <Film className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ImageIcon className="w-3.5 h-3.5" />
                                 )}
                               </div>
+                              <div className="overflow-hidden min-w-0">
+                                <span className="text-white font-bold truncate block">
+                                  {file.name}
+                                </span>
+                                <div className="text-[11px] text-[#949ba4]">
+                                  <span>{formatBytes(file.originalSizeBytes)}</span>
+                                  {file.durationSeconds && (
+                                    <span className="text-[#80848e] ml-1">
+                                      ({formatLength(file)})
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              {canTrim(file) && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleTrimmer(file)}
+                                  aria-expanded={trimmingUrl === file.previewUrl}
+                                  className={`p-1 rounded-lg transition-colors cursor-pointer ${
+                                    trimmingUrl === file.previewUrl
+                                      ? 'bg-[#5865f2] text-white'
+                                      : 'text-[#949ba4] hover:text-white hover:bg-[#313338]'
+                                  }`}
+                                  title="Trim video"
+                                >
+                                  <Scissors className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveSelectedFile(idx)}
+                                className="p-1 rounded-lg text-[#949ba4] hover:text-[#f23f43] hover:bg-[#313338] transition-colors cursor-pointer"
+                                title="Remove file from batch"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveSelectedFile(idx)}
-                            className="p-1 rounded-lg text-[#949ba4] hover:text-[#f23f43] hover:bg-[#313338] transition-colors cursor-pointer shrink-0"
-                            title="Remove file from batch"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
+                          {trimmingUrl === file.previewUrl && (
+                            <VideoTrimmer
+                              media={file}
+                              onChange={(trim) => handleTrimChange(file.previewUrl, trim)}
+                            />
+                          )}
                         </div>
                       ))}
                     </div>
@@ -995,6 +1089,7 @@ export default function HomePage() {
                           }
                           onRemove={() => handleRemoveFromQueue(item.id)}
                           onUpdateConfig={(up) => handleUpdateQueueConfig(item.id, up)}
+                          onTrimChange={(trim) => handleTrimQueued(item.id, trim)}
                           onCloseEdit={() => setEditingQueueId(null)}
                         />
                       ))}
