@@ -27,12 +27,13 @@ import ClickSpark from '@/components/ClickSpark';
 import { inspectFile } from '@/lib/media-inspector';
 import { calculateVideoBitrates, formatBytes, formatDuration } from '@/lib/calculator';
 import {
-  compressVideo,
   compressGif,
   getDetectedCore,
   subscribeCoreChange,
   terminateFFmpeg,
 } from '@/lib/ffmpeg';
+import { compressVideo, cancelVideoCompression } from '@/lib/video-engine';
+import { CompressionCanceledError } from '@/lib/engine-errors';
 import { compressImage } from '@/lib/image-compressor';
 import {
   getAllHistory,
@@ -548,6 +549,7 @@ export default function HomePage() {
 
         const isCancelled =
           isCancellingRef.current ||
+          err instanceof CompressionCanceledError ||
           (err instanceof Error &&
             (err.message.includes('called FFmpeg.terminate') ||
               err.message.toLowerCase().includes('terminate')));
@@ -675,7 +677,7 @@ export default function HomePage() {
       currentStage: queueRef.current.length > 0 ? 'Cancelling file, moving to next...' : 'Cancelling...',
     }));
 
-    terminateFFmpeg();
+    if (!cancelVideoCompression()) terminateFFmpeg();
   }, []);
 
   const handleDeleteHistory = async (id: string) => {

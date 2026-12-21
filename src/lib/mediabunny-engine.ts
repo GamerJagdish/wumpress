@@ -1,0 +1,270 @@
+import {
+  ALL_FORMATS,
+  BlobSource,
+  BufferTarget,
+  Conversion,
+  ConversionCanceledError,
+  Input,
+  Mp4OutputFormat,
+  Output,
+  Quality,
+  canEncodeAudio,
+  canEncodeVideo,
+  type ConversionAudioOptions,
+  type ConversionVideoOptions,
+  type DiscardedTrack,
+} from 'mediabunny';
+import { calculateVideoBitrates } from './calculator';
+import { CompressionCanceledError, MediabunnyUnsupportedError, TargetSizeMissedError } from './engine-errors';
+import { CompressionConfig, EncodingStats, ScaleMode } from './types';
+
+export interface MediabunnyVideoOptions {
+  file: File;
+  durationSeconds: number;
+  config: CompressionConfig;
+  signal: AbortSignal;
+  onProgress: (percent: number, stage?: string, stats?: EncodingStats) => void;
+  onLog?: (line: string) => void;
+}
+
+// Hardware encoders tend to drift from the requested bitrate, so the output size is
+// checked after each pass and the bitrate is scaled down for another attempt.
+const MAX_ATTEMPTS = 2;
+// Aim this far under the limit when correcting the bitrate after an overshoot.
+const RETRY_HEADROOM = 0.95;
+const MIN_VIDEO_KBPS = 64;
+const SCALE_HEIGHTS: Record<Exclude<ScaleMode, 'auto' | 'native'>, number> = {
+  '480p': 480,
+  '720p': 720,
+  '1080p': 1080,
+};
+
+let aacEncoderRegistered = false;
+
+/**
+ * Firefox (all platforms) and every browser on desktop Linux lack a native WebCodecs AAC
+ * encoder. Register Mediabunny's WASM AAC-LC encoder only when the native one is missing.
+ */
+async function ensureAacEncoder(bitrateKbps: number, onLog?: (line: string) => void) {
+  const options = { numberOfChannels: 2, sampleRate: 48000, quality: new Quality({ bitrate: bitrateKbps * 1000 }) };
+  if (await canEncodeAudio('aac', options)) return true;
+  if (!aacEncoderRegistered) {
+    onLog?.('[Wumpress] No native AAC encoder in this browser, loading the WASM AAC encoder...');
+    const { registerAacEncoder } = await import('@mediabunny/aac-encoder');
+    registerAacEncoder();
+    aacEncoderRegistered = true;
+  }
+  return canEncodeAudio('aac', options);
+}
+
+const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
+
+/**
+ * Output dimensions for the chosen scale mode. Presets cap the short side (so a portrait
+ * 1080x1920 clip at "720p" becomes 720x1280), and never upscale.
+ */
+function getOutputSize(srcWidth: number, srcHeight: number, scaleMode: ScaleMode, recommendedScale: string) {
+  const mode = scaleMode === 'auto' ? recommendedScale : scaleMode;
+  const shortSide = Math.min(srcWidth, srcHeight);
+  const target = mode in SCALE_HEIGHTS ? SCALE_HEIGHTS[mode as keyof typeof SCALE_HEIGHTS] : shortSide;
+  const scale = Math.min(1, target / shortSide);
+  return { width: even(srcWidth * scale), height: even(srcHeight * scale) };
+}
+
+function formatClock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+function describeDiscarded(tracks: DiscardedTrack[]): string {
+  return tracks.map((d) => `${d.track.type} track #${d.track.number}: ${d.reason}`).join(', ');
+}
+
+export async function compressVideoWithMediabunny({
+  file,
+  durationSeconds,
+  config,
+  signal,
+  onProgress,
+  onLog,
+}: MediabunnyVideoOptions): Promise<{ blob: Blob; fileName: string }> {
+  const log = (line: string) => onLog?.(`[Wumpress] ${line}`);
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+
+  try {
+    onProgress(2, 'Reading video file...');
+
+    let formatName: string;
+    try {
+      formatName = (await input.getFormat()).name;
+    } catch {
+      throw new MediabunnyUnsupportedError('Container format not supported by WebCodecs engine');
+    }
+
+    const videoTrack = await input.getPrimaryVideoTrack();
+    if (!videoTrack) throw new MediabunnyUnsupportedError('No video track found');
+    if (!(await videoTrack.canDecode())) {
+      throw new MediabunnyUnsupportedError(
+        `Browser cannot decode ${(await videoTrack.getCodec()) ?? 'unknown'} video`
+      );
+    }
+    const audioTrack = await input.getPrimaryAudioTrack();
+
+    // The container's own duration beats the <video> element's guess (which falls back to 10s).
+    const probedDuration = await input.computeDuration();
+    const duration = probedDuration > 0 ? probedDuration : durationSeconds;
+    const keepAudio = config.audioMode !== 'mute' && audioTrack !== null;
+
+    const calculation = calculateVideoBitrates(
+      duration,
+      config.targetSizeMB,
+      keepAudio ? config.audioMode : 'mute',
+      config.safetyFactor
+    );
+
+    const srcWidth = await videoTrack.getDisplayWidth();
+    const srcHeight = await videoTrack.getDisplayHeight();
+    const { width, height } = getOutputSize(srcWidth, srcHeight, config.scaleMode, calculation.recommendedScale);
+    const frameRate = config.fpsMode === '30' ? 30 : config.fpsMode === '60' ? 60 : undefined;
+
+    log(
+      `WebCodecs engine: ${formatName}, ${srcWidth}x${srcHeight} -> ${width}x${height}, ` +
+        `${duration.toFixed(2)}s, video ${calculation.videoBitrateKbps}k, audio ${keepAudio ? calculation.audioBitrateKbps + 'k' : 'off'}`
+    );
+
+    let audioSampleRate: number | undefined;
+    if (keepAudio) {
+      if (!(await ensureAacEncoder(calculation.audioBitrateKbps, onLog))) {
+        throw new MediabunnyUnsupportedError('No AAC encoder available');
+      }
+      const srcRate = await audioTrack.getSampleRate();
+      audioSampleRate = srcRate === 44100 || srcRate === 48000 ? undefined : 48000;
+    }
+
+    const targetBytes = config.targetSizeMB * 1024 * 1024;
+    const audioBytes = keepAudio ? (calculation.audioBitrateKbps * 1000 * duration) / 8 : 0;
+    let videoKbps = calculation.videoBitrateKbps;
+    let lastSize = 0;
+
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      if (signal.aborted) throw new CompressionCanceledError();
+
+      const videoQuality = new Quality({ bitrate: videoKbps * 1000, bitrateMode: 'constant' });
+      if (!(await canEncodeVideo('avc', { width, height, quality: videoQuality, frameRate }))) {
+        throw new MediabunnyUnsupportedError(`Browser cannot encode H.264 at ${width}x${height}`);
+      }
+
+      let framesEncoded = 0;
+      const video: ConversionVideoOptions = {
+        codec: 'avc',
+        quality: videoQuality,
+        width,
+        height,
+        fit: 'fill',
+        frameRate,
+        forceTranscode: true,
+        // Bake rotation into the pixels so width/height above are what players show.
+        allowTransformationMetadata: false,
+        process: (sample) => {
+          framesEncoded++;
+          return sample;
+        },
+      };
+      const audio: ConversionAudioOptions = keepAudio
+        ? {
+            codec: 'aac',
+            quality: new Quality({ bitrate: calculation.audioBitrateKbps * 1000 }),
+            numberOfChannels: 2,
+            sampleRate: audioSampleRate,
+          }
+        : { discard: true };
+
+      const output = new Output({
+        format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
+        target: new BufferTarget(),
+      });
+
+      const conversion = await Conversion.init({
+        input,
+        output,
+        tracks: 'primary',
+        video,
+        audio,
+        showWarnings: false,
+      });
+
+      // A conversion can be "valid" with a track silently dropped (e.g. undecodable AC-3
+      // audio). Treat any drop we did not ask for as unsupported so ffmpeg handles it.
+      const unexpectedDrops = conversion.discardedTracks.filter((d) => d.reason !== 'discarded_by_user');
+      const hasVideo = conversion.utilizedTracks.some((t) => t.type === 'video');
+      if (!conversion.isValid || !hasVideo || unexpectedDrops.length > 0) {
+        throw new MediabunnyUnsupportedError(
+          `Cannot convert in this browser (${describeDiscarded(unexpectedDrops) || 'invalid conversion'})`
+        );
+      }
+
+      const startedAt = performance.now();
+      const span = 90 / MAX_ATTEMPTS;
+      const base = 5 + span * (attempt - 1);
+      conversion.onProgress = (p, processedTime) => {
+        const elapsed = (performance.now() - startedAt) / 1000;
+        const stats: EncodingStats = {
+          frame: framesEncoded,
+          fps: elapsed > 0 ? Math.round(framesEncoded / elapsed) : undefined,
+          time: formatClock(processedTime),
+          speed: elapsed > 0 ? `${(processedTime / elapsed).toFixed(2)}x` : undefined,
+        };
+        onProgress(Math.min(95, Math.round(base + p * span)), undefined, stats);
+      };
+
+      const abort = () => void conversion.cancel();
+      signal.addEventListener('abort', abort, { once: true });
+      onProgress(
+        Math.round(base),
+        attempt === 1 ? 'Encoding video with WebCodecs...' : `Over target, re-encoding at ${videoKbps}k...`
+      );
+
+      try {
+        await conversion.execute();
+      } catch (err) {
+        if (err instanceof ConversionCanceledError || signal.aborted) throw new CompressionCanceledError();
+        throw err;
+      } finally {
+        signal.removeEventListener('abort', abort);
+      }
+
+      const buffer = output.target.buffer;
+      if (!buffer) throw new Error('WebCodecs engine produced no output');
+      lastSize = buffer.byteLength;
+      log(
+        `Attempt ${attempt}: ${(lastSize / 1024 / 1024).toFixed(2)} MB ` +
+          `(target ${config.targetSizeMB} MB) in ${((performance.now() - startedAt) / 1000).toFixed(1)}s`
+      );
+
+      if (lastSize <= targetBytes) {
+        onProgress(100, 'Complete');
+        const cleanBaseName = file.name.substring(0, file.name.lastIndexOf('.')) || file.name;
+        return {
+          blob: new Blob([buffer], { type: 'video/mp4' }),
+          fileName: `${cleanBaseName}_wumpressed.mp4`,
+        };
+      }
+
+      // Overshot: scale the video bitrate by how far off the video portion was.
+      const actualVideoBytes = Math.max(1, lastSize - audioBytes);
+      const wantedVideoBytes = targetBytes * config.safetyFactor * RETRY_HEADROOM - audioBytes;
+      const nextKbps = Math.floor(videoKbps * (wantedVideoBytes / actualVideoBytes));
+      if (nextKbps < MIN_VIDEO_KBPS) break;
+      videoKbps = nextKbps;
+    }
+
+    throw new TargetSizeMissedError(
+      `WebCodecs output was ${(lastSize / 1024 / 1024).toFixed(2)} MB, over the ${config.targetSizeMB} MB target`
+    );
+  } finally {
+    input.dispose();
+  }
+}

@@ -159,7 +159,7 @@ export interface VideoCompressionOptions {
   onLog?: (line: string) => void;
 }
 
-export async function compressVideo({
+export async function compressVideoWithFFmpeg({
   file,
   durationSeconds,
   config,
