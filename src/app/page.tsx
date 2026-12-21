@@ -311,6 +311,7 @@ export default function HomePage() {
         mediaType: item.mediaType,
         durationSeconds: item.durationSeconds,
         timeElapsed: item.timeElapsed,
+        logs: item.logs,
       });
       setResultFromHistory(true);
       setViewMode('result');
@@ -432,6 +433,12 @@ export default function HomePage() {
         error: null,
       });
       setLogs([]);
+      // Kept alongside the logs state so the finished job's lines can be saved to history
+      const jobLogs: string[] = [];
+      const addLog = (line: string) => {
+        jobLogs.push(line);
+        setLogs((prev) => [...prev, line]);
+      };
 
       const startTime = Date.now();
       if (timerRef.current) clearInterval(timerRef.current);
@@ -467,9 +474,7 @@ export default function HomePage() {
                 stats: stats || prev.stats,
               }));
             },
-            onLog: (line) => {
-              setLogs((prev) => [...prev, line]);
-            },
+            onLog: addLog,
           });
           outputBlob = res.blob;
           finalFileName = res.fileName;
@@ -484,9 +489,7 @@ export default function HomePage() {
                 currentStage: stage || prev.currentStage,
               }));
             },
-            onLog: (line) => {
-              setLogs((prev) => [...prev, line]);
-            },
+            onLog: addLog,
           });
           outputBlob = res.blob;
           finalFileName = res.fileName;
@@ -532,6 +535,7 @@ export default function HomePage() {
           fileName: finalFileName,
           mediaType: finalFileName.endsWith('.mp4') ? 'video' : targetMeta.type,
           timeElapsed: elapsedSeconds,
+          logs: jobLogs,
         };
 
         // Persist to IndexedDB history
@@ -544,6 +548,7 @@ export default function HomePage() {
           durationSeconds: targetMeta.durationSeconds,
           timeElapsed: elapsedSeconds,
           blob: outputBlob,
+          logs: jobLogs,
         });
 
         setHistory((prev) => [
@@ -780,7 +785,7 @@ export default function HomePage() {
             {result && viewMode === 'result' ? (
               <ResultCard
                 result={result}
-                logs={resultFromHistory ? [] : logs}
+                logs={result.logs}
                 celebrate={!resultFromHistory}
                 onReset={handleCloseResult}
               />

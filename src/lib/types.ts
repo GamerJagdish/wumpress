@@ -70,6 +70,7 @@ export interface CompressionResult {
   mediaType: MediaType;
   durationSeconds?: number;
   timeElapsed?: number;
+  logs?: string[];
 }
 
 export interface HistoryItem {
@@ -83,6 +84,8 @@ export interface HistoryItem {
   timeElapsed?: number;
   timestamp: number;
   blob: Blob;
+  /** Log lines from the job that produced this file. Missing on entries saved before logs were kept. */
+  logs?: string[];
 }
 
 export interface QueuedCompression {
