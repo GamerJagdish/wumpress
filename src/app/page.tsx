@@ -31,6 +31,7 @@ import NoticeCard, { type Notice } from '@/components/NoticeCard';
 
 import { inspectFile, isMediaFile } from '@/lib/media-inspector';
 import { usePageFiles } from '@/lib/use-page-files';
+import { useTabTitle } from '@/lib/use-tab-title';
 import { formatBytes, formatDuration } from '@/lib/calculator';
 import {
   getDetectedCore,
@@ -279,6 +280,7 @@ export default function HomePage() {
   }, [viewMode]);
 
   const isCompressing = progress.status === 'compressing';
+  useTabTitle(progress, queue.length);
 
   // Load history from IndexedDB on initial mount
   useEffect(() => {
