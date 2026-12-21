@@ -2,13 +2,16 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trash2, Clock, Eye, Download, X } from 'lucide-react';
+import { ChevronDown, Trash2, Clock, Eye, Download, X } from 'lucide-react';
 import { HistoryItem } from '../lib/types';
 import { formatBytes, formatDuration } from '../lib/calculator';
 import { downloadBlob } from '../lib/download';
 import MediaThumb from './MediaThumb';
 import SizeChange from './SizeChange';
 import ActionButton from './ActionButton';
+
+/** Files listed before "Show all" is pressed. */
+const COLLAPSED_COUNT = 5;
 
 interface HistoryListProps {
   items: HistoryItem[];
@@ -31,6 +34,7 @@ function formatRelativeTime(timestamp: number): string {
 
 export default function HistoryList({ items, onOpen, onDelete, onClearAll }: HistoryListProps) {
   const [preview, setPreview] = useState<{ item: HistoryItem; url: string } | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   // Whether the current press started on the backdrop, so a drag that ends outside doesn't close the preview
   const pressStartedOnBackdropRef = useRef(false);
@@ -62,6 +66,7 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
     return null;
   }
 
+  const visibleItems = showAll ? items : items.slice(0, COLLAPSED_COUNT);
   const totalBytes = items.reduce((acc, curr) => acc + (curr.outputSizeBytes || curr.blob.size || 0), 0);
 
   const handleDownload = (item: HistoryItem) => downloadBlob(item.blob, item.fileName);
@@ -115,7 +120,7 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
       {/* History Items Cards */}
       <div className="space-y-2">
         <AnimatePresence initial={false}>
-          {items.map((item) => (
+          {visibleItems.map((item) => (
             <motion.div
               key={item.id}
               initial={{ opacity: 0, y: 6 }}
@@ -194,6 +199,18 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
           ))}
         </AnimatePresence>
       </div>
+
+      {items.length > COLLAPSED_COUNT && (
+        <button
+          type="button"
+          onClick={() => setShowAll((v) => !v)}
+          aria-expanded={showAll}
+          className="w-full py-2.5 rounded-xl text-xs font-bold text-[#949ba4] hover:text-white hover:bg-[#2b2d31] flex items-center justify-center gap-1.5 transition-colors cursor-pointer font-['Outfit']"
+        >
+          <ChevronDown className={`w-4 h-4 transition-transform ${showAll ? 'rotate-180' : ''}`} />
+          {showAll ? 'Show less' : `Show all ${items.length} files`}
+        </button>
+      )}
 
       {/* Preview Modal */}
       <AnimatePresence>
