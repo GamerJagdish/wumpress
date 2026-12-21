@@ -25,9 +25,11 @@ import HistoryList from '@/components/HistoryList';
 import ClickSpark from '@/components/ClickSpark';
 import ActionButton from '@/components/ActionButton';
 import VideoTrimmer from '@/components/VideoTrimmer';
+import DropOverlay from '@/components/DropOverlay';
 import NoticeCard, { type Notice } from '@/components/NoticeCard';
 
-import { inspectFile } from '@/lib/media-inspector';
+import { inspectFile, isMediaFile } from '@/lib/media-inspector';
+import { usePageFiles } from '@/lib/use-page-files';
 import { formatBytes, formatDuration } from '@/lib/calculator';
 import {
   getDetectedCore,
@@ -376,8 +378,17 @@ export default function HomePage() {
     };
   }, [result, selectedFiles, isCompressing, handleCloseResult, handleClearSelectedFiles]);
 
-  const handleFilesSelect = async (files: File[]) => {
+  const handleFilesSelect = async (allFiles: File[]) => {
+    const files = allFiles.filter(isMediaFile);
+    for (const file of allFiles) {
+      if (!isMediaFile(file)) addNotice({ tone: 'error', text: `${file.name} isn't a video, GIF or image.` });
+    }
     if (files.length === 0) return;
+
+    // Files can be dropped or pasted on any screen, so leave the current one to show their settings
+    if (viewMode === 'result') handleCloseResult();
+    else if (viewMode === 'progress') setViewMode('upload');
+
     try {
       const inspected = await Promise.all(files.map((file) => inspectFile(file)));
       setSelectedFiles((prev) => [...prev, ...inspected]);
@@ -389,6 +400,8 @@ export default function HomePage() {
       addNotice({ tone: 'error', text: 'Failed to inspect one or more media files. Please try again.' });
     }
   };
+
+  const isDraggingFiles = usePageFiles(handleFilesSelect);
 
   const handleRemoveSelectedFile = (index: number) => {
     const fileToRemove = selectedFiles[index];
@@ -813,6 +826,7 @@ export default function HomePage() {
   return (
     <ClickSpark sparkColor="#ffffff">
       <div className="min-h-screen flex flex-col bg-[#1e1f22] text-[#f2f3f5] select-none">
+        {isDraggingFiles && <DropOverlay />}
         <Header />
 
         <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-4 sm:py-6 flex flex-col justify-center select-text">
@@ -1039,7 +1053,7 @@ export default function HomePage() {
             ) : (
               /* Upload Screen (Dropzone + Background Active Job + Queue + History) */
               <div className="space-y-4">
-                <Dropzone onFilesSelect={handleFilesSelect} isProcessing={false} />
+                <Dropzone onFilesSelect={handleFilesSelect} />
 
                 {/* Active Background Job Card */}
                 {isCompressing && activeFileName && (

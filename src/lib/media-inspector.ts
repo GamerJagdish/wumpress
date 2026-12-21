@@ -36,12 +36,19 @@ async function probeWithMediabunny(file: File): Promise<VideoProbe | null> {
   }
 }
 
+const VIDEO_EXTENSIONS = /\.(mp4|mov|webm|mkv|avi|m4v|flv|wmv)$/i;
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|avif|bmp|heic|heif|svg|tiff?)$/i;
+
+export function isMediaFile(file: File): boolean {
+  return /^(video|image)\//.test(file.type) || VIDEO_EXTENSIONS.test(file.name) || IMAGE_EXTENSIONS.test(file.name);
+}
+
 export async function inspectFile(file: File): Promise<MediaMetadata> {
   const mime = file.type.toLowerCase();
   const name = file.name.toLowerCase();
 
   let type: MediaType = 'image';
-  if (mime.includes('video') || /\.(mp4|mov|webm|mkv|avi|m4v|flv|wmv)$/i.test(name)) {
+  if (mime.includes('video') || VIDEO_EXTENSIONS.test(name)) {
     type = 'video';
   } else if (mime.includes('gif') || name.endsWith('.gif')) {
     type = 'gif';
