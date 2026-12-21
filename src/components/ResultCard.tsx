@@ -7,6 +7,7 @@ import { Clock, Download, RefreshCw } from 'lucide-react';
 import { CompressionResult } from '../lib/types';
 import { formatBytes, formatDuration } from '../lib/calculator';
 import LogViewer, { LogsToggle } from './LogViewer';
+import ActionButton from './ActionButton';
 
 interface ResultCardProps {
   result: CompressionResult;
@@ -112,27 +113,18 @@ export default function ResultCard({ result, logs = [], celebrate = true, onRese
 
       {/* Actions */}
       <div className="flex flex-col sm:flex-row items-center gap-2.5">
-        <motion.a
+        <ActionButton
+          icon={Download}
           href={result.downloadUrl}
           download={result.fileName}
-          whileTap={{ scale: 0.97 }}
-          transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-          className="w-full sm:flex-1 py-3.5 px-5 rounded-xl bg-[#5865f2] hover:bg-[#4752c4] active:bg-[#3c45a5] text-white font-bold text-center text-sm sm:text-base flex items-center justify-center gap-1.5 transition-colors select-none font-['Outfit'] cursor-pointer"
+          className="w-full sm:flex-1"
         >
-          <Download className="w-5 h-5" />
-          <span>Download</span>
-        </motion.a>
+          Download
+        </ActionButton>
 
-        <motion.button
-          type="button"
-          onClick={onReset}
-          whileTap={{ scale: 0.97 }}
-          transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-          className="w-full sm:w-auto py-3.5 px-5 rounded-xl bg-[#313338] hover:bg-[#383a40] active:bg-[#2b2d31] border border-[#3f4147] text-[#f2f3f5] text-center text-sm sm:text-base font-bold flex items-center justify-center gap-1.5 transition-colors select-none font-['Outfit'] cursor-pointer"
-        >
-          <RefreshCw className="w-5 h-5 text-[#949ba4]" />
-          <span>Wumpress Another</span>
-        </motion.button>
+        <ActionButton variant="secondary" icon={RefreshCw} onClick={onReset} className="w-full sm:w-auto">
+          Wumpress Another
+        </ActionButton>
       </div>
 
       {logs.length > 0 && (
