@@ -547,7 +547,7 @@ export default function HomePage() {
         };
 
         // Persist to IndexedDB history
-        const { item: savedHistoryItem, saved } = await saveHistory({
+        const { item: savedHistoryItem, saved, removedIds } = await saveHistory({
           fileName: finalFileName,
           originalSizeBytes: targetMeta.originalSizeBytes,
           outputSizeBytes: outputBlob.size,
@@ -561,8 +561,14 @@ export default function HomePage() {
 
         setHistory((prev) => [
           savedHistoryItem,
-          ...prev.filter((item) => item.id !== savedHistoryItem.id),
+          ...prev.filter((item) => item.id !== savedHistoryItem.id && !removedIds.includes(item.id)),
         ]);
+        if (removedIds.length > 0) {
+          addNotice({
+            tone: 'info',
+            text: `Your browser's storage was full, so the ${removedIds.length === 1 ? 'oldest file was' : `${removedIds.length} oldest files were`} removed from history to make room.`,
+          });
+        }
         if (!saved) {
           addNotice({
             tone: 'info',

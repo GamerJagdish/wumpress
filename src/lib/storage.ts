@@ -3,6 +3,7 @@ import { HistoryItem } from './types';
 const DB_NAME = 'wumpress_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'history';
+const SAVE_ATTEMPTS = 4;
 
 function isIndexedDBAvailable(): boolean {
   return (
@@ -78,13 +79,41 @@ async function putItem(item: HistoryItem): Promise<void> {
   });
 }
 
+const isQuotaError = (err: unknown) => err instanceof DOMException && err.name === 'QuotaExceededError';
+
+/**
+ * Deletes the oldest history items until about `neededBytes` are free. Deletes nothing when
+ * even an empty history wouldn't leave enough room.
+ */
+async function removeOldest(neededBytes: number): Promise<string[]> {
+  const oldestFirst = (await getAllHistory()).reverse();
+  const totalBytes = oldestFirst.reduce((sum, item) => sum + item.blob.size, 0);
+  const { quota, usage } = await navigator.storage.estimate();
+  if (quota !== undefined && usage !== undefined && quota - Math.max(0, usage - totalBytes) < neededBytes) return [];
+
+  const removedIds: string[] = [];
+  let freedBytes = 0;
+  for (const item of oldestFirst) {
+    if (freedBytes >= neededBytes) break;
+    await deleteHistory(item.id);
+    removedIds.push(item.id);
+    freedBytes += item.blob.size;
+  }
+  return removedIds;
+}
+
 export interface SaveHistoryResult {
   item: HistoryItem;
   /** False when the file couldn't be stored, so it's only available until the page closes. */
   saved: boolean;
+  /** Older items deleted to make room for this one. */
+  removedIds: string[];
 }
 
-/** Never throws: a finished file must stay available even when it can't be stored. */
+/**
+ * Saves a finished file, deleting the oldest ones when the browser's storage is full.
+ * Never throws: a finished file must stay available even when it can't be stored.
+ */
 export async function saveHistory(
   item: Omit<HistoryItem, 'id' | 'timestamp'> & { id?: string; timestamp?: number }
 ): Promise<SaveHistoryResult> {
@@ -95,16 +124,26 @@ export async function saveHistory(
   };
 
   if (!isIndexedDBAvailable()) {
-    return { item: finalItem, saved: false };
+    return { item: finalItem, saved: false, removedIds: [] };
   }
 
-  try {
-    await putItem(finalItem);
-    return { item: finalItem, saved: true };
-  } catch (err) {
-    console.warn('Failed to save item to IndexedDB:', err);
-    return { item: finalItem, saved: false };
+  let removedIds: string[] = [];
+  for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+    try {
+      await putItem(finalItem);
+      return { item: finalItem, saved: true, removedIds };
+    } catch (err) {
+      console.warn('Failed to save item to IndexedDB:', err);
+      if (!isQuotaError(err)) break;
+      if (attempt === 0) {
+        removedIds = await removeOldest(finalItem.blob.size * 1.2).catch(() => []);
+        if (removedIds.length === 0) break;
+      }
+      // The browser frees the space of deleted files a moment later
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
   }
+  return { item: finalItem, saved: false, removedIds };
 }
 
 export async function deleteHistory(id: string): Promise<void> {
