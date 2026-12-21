@@ -28,12 +28,12 @@ import ActionButton from '@/components/ActionButton';
 import { inspectFile } from '@/lib/media-inspector';
 import { calculateVideoBitrates, formatBytes, formatDuration } from '@/lib/calculator';
 import {
-  compressGif,
   getDetectedCore,
   subscribeCoreChange,
   terminateFFmpeg,
 } from '@/lib/ffmpeg';
 import { compressVideo, cancelVideoCompression } from '@/lib/video-engine';
+import { compressGif, cancelGifCompression } from '@/lib/gif-engine';
 import { CompressionCanceledError } from '@/lib/engine-errors';
 import { compressImage } from '@/lib/image-compressor';
 import {
@@ -478,6 +478,8 @@ export default function HomePage() {
           const res = await compressGif({
             file: targetMeta.file,
             config: targetConfig,
+            width: targetMeta.width,
+            height: targetMeta.height,
             onProgress: (pct, stage) => {
               setProgress((prev) => ({
                 ...prev,
@@ -716,7 +718,7 @@ export default function HomePage() {
       currentStage: queueRef.current.length > 0 ? 'Cancelling file, moving to next...' : 'Cancelling...',
     }));
 
-    if (!cancelVideoCompression()) terminateFFmpeg();
+    if (!cancelVideoCompression() && !cancelGifCompression()) terminateFFmpeg();
   }, []);
 
   const handleDeleteHistory = async (id: string) => {

@@ -287,17 +287,22 @@ export async function compressVideoWithFFmpeg({
   }
 }
 
-export async function compressGif({
+export interface GifCompressionOptions {
+  file: File;
+  config: CompressionConfig;
+  /** Source dimensions, used for resolution presets when known. */
+  width?: number;
+  height?: number;
+  onProgress: (percent: number, stage?: string) => void;
+  onLog?: (line: string) => void;
+}
+
+export async function compressGifWithFFmpeg({
   file,
   config,
   onProgress,
   onLog,
-}: {
-  file: File;
-  config: CompressionConfig;
-  onProgress: (percent: number, logLine?: string) => void;
-  onLog?: (line: string) => void;
-}): Promise<{ blob: Blob; fileName: string }> {
+}: GifCompressionOptions): Promise<{ blob: Blob; fileName: string }> {
   const ffmpeg = await getFFmpeg(onLog);
   const inputFileName = `input_${Date.now()}.gif`;
   const outputFileName = `output_${Date.now()}.gif`;
