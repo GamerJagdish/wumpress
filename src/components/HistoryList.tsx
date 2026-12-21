@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Trash2, Film, Image as ImageIcon, Clock, Eye, Download, X } from 'lucide-react';
 import { HistoryItem } from '../lib/types';
 import { formatBytes, formatDuration } from '../lib/calculator';
+import { downloadBlob } from '../lib/download';
 import ActionButton from './ActionButton';
 
 interface HistoryListProps {
@@ -61,16 +62,7 @@ export default function HistoryList({ items, onOpen, onDelete, onClearAll }: His
 
   const totalBytes = items.reduce((acc, curr) => acc + (curr.outputSizeBytes || curr.blob.size || 0), 0);
 
-  const handleDownload = (item: HistoryItem) => {
-    const url = URL.createObjectURL(item.blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = item.fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-  };
+  const handleDownload = (item: HistoryItem) => downloadBlob(item.blob, item.fileName);
 
   return (
     <div className="w-full mt-6 space-y-3">
