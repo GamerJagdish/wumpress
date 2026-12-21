@@ -1,18 +1,22 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import confetti from 'canvas-confetti';
 import { Clock, Download, RefreshCw } from 'lucide-react';
 import { CompressionResult } from '../lib/types';
 import { formatBytes, formatDuration } from '../lib/calculator';
+import LogViewer, { LogsToggle } from './LogViewer';
 
 interface ResultCardProps {
   result: CompressionResult;
+  logs?: string[];
   onReset: () => void;
 }
 
-export default function ResultCard({ result, onReset }: ResultCardProps) {
+export default function ResultCard({ result, logs = [], onReset }: ResultCardProps) {
+  const [showLogs, setShowLogs] = useState(false);
+
   useEffect(() => {
     try {
       confetti({
@@ -127,6 +131,13 @@ export default function ResultCard({ result, onReset }: ResultCardProps) {
           <span>Wumpress Another</span>
         </motion.button>
       </div>
+
+      {logs.length > 0 && (
+        <div className="mt-4">
+          <LogsToggle count={logs.length} open={showLogs} onToggle={() => setShowLogs((v) => !v)} />
+          {showLogs && <LogViewer logs={logs} />}
+        </div>
+      )}
     </motion.div>
   );
 }

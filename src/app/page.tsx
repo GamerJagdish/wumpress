@@ -741,7 +741,7 @@ export default function HomePage() {
           <div className="space-y-4">
             {/* Result View */}
             {result && viewMode === 'result' ? (
-              <ResultCard result={result} onReset={handleReset} />
+              <ResultCard result={result} logs={logs} onReset={handleReset} />
             ) : isCompressing && viewMode === 'progress' ? (
               /* Full Progress View */
               <ProgressCard
