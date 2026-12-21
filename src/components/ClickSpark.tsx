@@ -139,9 +139,10 @@ export default function ClickSpark({
       onClick={handleClick}
       className="relative w-full min-h-screen select-none"
     >
+      {/* Above every overlay (e.g. the preview modal) so sparks show everywhere; it never takes clicks */}
       <canvas
         ref={canvasRef}
-        className="pointer-events-none fixed inset-0 z-50 h-screen w-screen"
+        className="pointer-events-none fixed inset-0 z-[100] h-screen w-screen"
       />
       {children}
     </div>
