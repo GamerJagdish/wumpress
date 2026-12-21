@@ -57,6 +57,7 @@ const DEFAULT_CONFIG: CompressionConfig = {
   scaleMode: 'auto',
   fpsMode: 'auto',
   imageFormat: 'auto',
+  engine: 'auto',
 };
 
 type ViewMode = 'upload' | 'progress' | 'result';

@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'motion/react';
-import { CompressionConfig, FpsMode, MediaType } from '../lib/types';
+import { CompressionConfig, EngineMode, FpsMode, MediaType } from '../lib/types';
 
 interface AdvancedSettingsProps {
   config: CompressionConfig;
@@ -93,7 +93,7 @@ export default function AdvancedSettings({
   return (
     <div className="w-full bg-[#2b2d31] border border-[#383a40] rounded-2xl p-4 sm:p-5 space-y-4">
       <label className="text-xs uppercase tracking-wider text-[#949ba4] font-bold font-['Outfit'] block">
-        {hasVideo ? 'Audio, Resolution & Framerate' : hasGif ? 'Resolution' : 'Advanced Settings'}
+        {hasVideo ? 'Audio, Resolution, Framerate & Engine' : hasGif ? 'Resolution' : 'Advanced Settings'}
       </label>
 
       {/* Audio Profile for Video */}
@@ -204,6 +204,42 @@ export default function AdvancedSettings({
                   type="button"
                   disabled={disabled}
                   onClick={() => onChange({ fpsMode: mode as FpsMode })}
+                  whileTap={disabled ? {} : { scale: 0.96 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                  className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-bold transition-colors select-none font-['Outfit'] ${
+                    isSelected
+                      ? 'border-[#5865f2] bg-[#5865f2] text-white'
+                      : 'border-[#383a40] bg-[#313338] text-[#dbdee1] hover:border-[#4e5058]'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span className="text-[10px] opacity-75 font-normal mt-0.5">{desc}</span>
+                </motion.button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Video engine */}
+      {hasVideo && (
+        <div>
+          <span className="text-xs text-[#949ba4] font-bold block mb-2 font-['Outfit']">
+            Engine
+          </span>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { mode: 'auto', label: 'Auto', desc: 'Fastest, with fallback' },
+              { mode: 'webcodecs', label: 'WebCodecs', desc: 'No fallback' },
+              { mode: 'ffmpeg', label: 'FFmpeg', desc: 'Slower, any format' },
+            ].map(({ mode, label, desc }) => {
+              const isSelected = (config.engine ?? 'auto') === mode;
+              return (
+                <motion.button
+                  key={mode}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onChange({ engine: mode as EngineMode })}
                   whileTap={disabled ? {} : { scale: 0.96 }}
                   transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                   className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-bold transition-colors select-none font-['Outfit'] ${

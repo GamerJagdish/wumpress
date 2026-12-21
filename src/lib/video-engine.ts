@@ -127,31 +127,37 @@ async function runMediabunny(options: VideoCompressionOptions, signal: AbortSign
 /**
  * Compresses a video with Mediabunny (WebCodecs, usually hardware accelerated) in a
  * background worker, and falls back to ffmpeg.wasm when the browser can't handle the file
- * or the output misses the target size. ffmpeg's ~30 MB core is only downloaded when that
- * fallback actually runs.
+ * or the output misses the target size. The `engine` setting can force either one.
+ * ffmpeg's ~30 MB core is only downloaded when ffmpeg actually runs.
  */
 export async function compressVideo(
   options: VideoCompressionOptions
 ): Promise<{ blob: Blob; fileName: string }> {
   const controller = new AbortController();
   activeController = controller;
+  const mode = options.config.engine ?? 'auto';
   const log = (line: string) => options.onLog?.(`[Wumpress] ${line}`);
 
   try {
-    try {
-      activeEngine = 'mediabunny';
-      return await runMediabunny(options, controller.signal);
-    } catch (err) {
-      if (controller.signal.aborted || err instanceof CompressionCanceledError) {
-        throw new CompressionCanceledError();
+    if (mode !== 'ffmpeg') {
+      try {
+        activeEngine = 'mediabunny';
+        return await runMediabunny(options, controller.signal);
+      } catch (err) {
+        if (controller.signal.aborted || err instanceof CompressionCanceledError) {
+          throw new CompressionCanceledError();
+        }
+        const reason = err instanceof Error ? err.message : String(err);
+        if (mode === 'webcodecs') {
+          throw new Error(`WebCodecs couldn't handle this file: ${reason}. Set the engine to Auto to use the ffmpeg fallback.`);
+        }
+        log(`${reason}. Falling back to ffmpeg.wasm...`);
       }
-      const reason = err instanceof Error ? err.message : String(err);
-      log(`${reason}. Falling back to ffmpeg.wasm...`);
     }
 
     if (controller.signal.aborted) throw new CompressionCanceledError();
     activeEngine = 'ffmpeg';
-    options.onProgress(2, 'Loading ffmpeg.wasm fallback engine...');
+    options.onProgress(2, 'Loading ffmpeg.wasm engine...');
     return await compressVideoWithFFmpeg(options);
   } finally {
     if (activeController === controller) {

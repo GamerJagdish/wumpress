@@ -3,6 +3,8 @@ export type MediaType = 'video' | 'image' | 'gif';
 export type AudioMode = 'standard' | 'voice' | 'mute';
 export type ScaleMode = 'auto' | 'native' | '1080p' | '720p' | '480p';
 export type FpsMode = 'auto' | '30' | '60';
+/** Which video engine to use: Mediabunny first with ffmpeg fallback, or one of them only. */
+export type EngineMode = 'auto' | 'webcodecs' | 'ffmpeg';
 
 export interface MediaMetadata {
   file: File;
@@ -27,6 +29,7 @@ export interface CompressionConfig {
   scaleMode: ScaleMode;
   fpsMode: FpsMode;
   imageFormat: 'auto' | 'webp' | 'jpeg' | 'png';
+  engine: EngineMode;
 }
 
 export type CompressionStatus =
